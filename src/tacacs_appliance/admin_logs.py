@@ -21,9 +21,12 @@ AAA_ACCESS_SQL = (
 )
 AAA_REMOTE_IP_SQL = f"CASE WHEN ({AAA_ACCESS_SQL}) THEN left(a.security_context->>'remote_address',46) END"
 ATTEMPTED_USERNAME_SQL = f"CASE WHEN (({WEB_ACCESS_SQL}) OR ({AAA_ACCESS_SQL})) AND jsonb_typeof(a.security_context->'attempted_username')='string' THEN left(a.security_context->>'attempted_username',253) END"
-IDENTITY_TARGET = """a.source='admin-identities' AND a.action IN
+WEB_ADMIN_TARGET = """a.source='admin-web' AND a.action IN
+    ('web.admin.create','web.admin.enable','web.admin.disable','web.admin.unlock')"""
+IDENTITY_TARGET = f"""((a.source='admin-identities' AND a.action IN
     ('identity.create','identity.update','identity.enable','identity.disable','identity.delete','identity.unlock',
-     'identity.console.scope','identity.console.grant','identity.console.revoke')"""
+     'identity.console.scope','identity.console.grant','identity.console.revoke'))
+    OR ({WEB_ADMIN_TARGET}))"""
 ADMIN_TARGET = f"""(({IDENTITY_TARGET})
     OR (a.source='admin-identities' AND a.action IN ('identity-group.create','identity-group.rename','identity-group.delete'))
     OR (a.source='admin-device-groups' AND a.action IN ('device-group.create','device-group.update','device-group.delete'))

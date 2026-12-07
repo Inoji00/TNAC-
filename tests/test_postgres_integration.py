@@ -1158,6 +1158,44 @@ class PostgresIntegrationTests(unittest.TestCase):
                         connection.execute(statement, parameters)
         self.assertTrue(writer.verify())
 
+    def test_password_only_web_admins_and_local_recovery(self):
+        from tacacs_appliance.admin_identities import AdminIdentities
+        from tacacs_appliance.admin_reset import enable_admin
+        from tacacs_appliance.bootstrap import bootstrap_tenant
+        from tacacs_appliance.local_password_sessions import LocalPasswordSessions
+        from tacacs_appliance.postgres_identity import PostgresLocalProvider
+        from tacacs_appliance.web_admins import WebAdmins
+
+        tenant = uuid4()
+        with self.pool.connection() as conn:
+            root, _ = bootstrap_tenant(conn, tenant_id=str(tenant), name=str(tenant),
+                username="original", password="Test-Root-12345", mfa_reference="secret://example")
+        from uuid import UUID
+        root = UUID(root)
+        with self.restricted_pool("admin") as pool:
+            ids = AdminIdentities(pool, str(tenant), PostgresAuditWriter(pool,str(tenant)).append_in_transaction)
+            admins = WebAdmins(ids)
+            sessions = LocalPasswordSessions(pool, str(tenant))
+            token = sessions.create_password_only(str(root))
+            admins.create(root, "engineer", "Test-Engineer-12345")
+            member = UUID(next(m["id"] for m in admins.members(root)["items"] if not m["installation"]))
+            user_token = sessions.create_password_only(str(member))
+            self.assertEqual(sessions.resolve(user_token), str(member))
+            self.assertFalse(PostgresLocalProvider(pool, str(tenant), require_device_group=True)
+                             .authenticate("engineer", "Test-Engineer-12345").authenticated)
+            with self.assertRaises(PermissionError):
+                admins.change(root, str(root), "disable")
+            admins.change(member, str(root), "disable")
+            self.assertIsNone(sessions.resolve(token))
+            with self.assertRaises(PermissionError):
+                admins.change(member, str(root), "enable")
+            with self.pool.connection() as conn:
+                with self.assertRaises(PermissionError):
+                    enable_admin(conn, tenant, member)
+                enable_admin(conn, tenant, root)
+            self.assertIsNone(sessions.resolve(token))
+            self.assertIsNotNone(sessions.create_password_only(str(root)))
+
     def test_admin_recovery_revokes_session_and_keeps_mfa(self):
         from tacacs_appliance.admin_reset import reset_admin
 

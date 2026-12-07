@@ -363,7 +363,7 @@ def rebind_vm(directory, item, profile, server, admin, *, domain=None, tls_files
         raise
 
 
-def reset_admin(directory, item):
+def reset_admin(directory, item, *, enable=False):
     if os.geteuid() != 0 or not sys.stdin.isatty() or not sys.stdout.isatty():
         raise ValueError("private root terminal required")
     if not item["user"]:
@@ -393,6 +393,7 @@ def reset_admin(directory, item):
             "--user-id",
             item["user"],
         ]
+        + (["--enable"] if enable else [])
     ).returncode
 
 
@@ -413,6 +414,7 @@ def main():
             "stop",
             "credentials",
             "reset-admin",
+            "enable-admin",
             "switch-key",
             "enroll",
             "rebind",
@@ -450,8 +452,11 @@ def main():
         "--deploy-dir", type=Path, help="reset-admin: existing installation root"
     )
     args = parser.parse_args()
-    if args.deploy_dir is not None and args.action != "reset-admin":
-        parser.error("--deploy-dir is only supported with reset-admin")
+    if args.deploy_dir is not None and args.action not in (
+        "reset-admin",
+        "enable-admin",
+    ):
+        parser.error("--deploy-dir is only supported with reset-admin or enable-admin")
     if args.subnet is not None and args.action != "init":
         parser.error("--subnet is only supported with init")
     tls_files = (args.cert_file, args.key_file, args.ca_file)
@@ -512,8 +517,8 @@ def main():
         ):
             raise ValueError("invalid address options for action")
         item = local.state(directory)
-        if args.action == "reset-admin":
-            return reset_admin(directory, item)
+        if args.action in ("reset-admin", "enable-admin"):
+            return reset_admin(directory, item, enable=args.action == "enable-admin")
         if args.action == "status":
             result = local.run(
                 [

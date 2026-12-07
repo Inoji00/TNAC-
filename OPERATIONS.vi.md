@@ -11,6 +11,8 @@ Chạy các lệnh sau từ thư mục chứa `tnac` trên máy chủ đã cài 
 | `sudo bash tnac stop` | Dừng stack. Lệnh giữ volume PostgreSQL. |
 | `sudo bash tnac snapshot` | Cập nhật ảnh chụp trạng thái dịch vụ và endpoint. |
 | `sudo bash tnac credentials` | Hiển thị thông tin khởi tạo và dữ liệu TOTP. Dùng terminal riêng và giữ kín output. |
+| `sudo bash tnac reset-admin` | Đặt lại mật khẩu quản trị viên cài đặt gốc và thu hồi các phiên Web của tài khoản đó. |
+| `sudo bash tnac enable-admin` | Bật lại hoặc mở khóa quản trị viên cài đặt gốc từ terminal root riêng. |
 | `sudo bash tnac rebind` | Áp dụng IP hoặc tên miền và chứng chỉ HTTPS mới. Thực hiện trong khung bảo trì vì có thể tạo lại dịch vụ. |
 
 ## Kiểm tra khi dịch vụ lỗi
@@ -70,7 +72,7 @@ sudo bash tnac reset-admin
 
 Gõ `RESET` để xác nhận rồi nhập mật khẩu mới hai lần. Mật khẩu cần tối thiểu 12 ký tự, có chữ hoa, chữ thường, chữ số và ký hiệu ASCII. Lệnh đặt lại bộ đếm đăng nhập sai, mở khóa admin nếu tài khoản vẫn được bật và thu hồi các phiên Web của tài khoản đó. Xem sự kiện `admin.password.reset` trong Audit Logs.
 
-Đăng nhập lại bằng mật khẩu mới và TOTP hiện có nếu VM yêu cầu MFA. Lệnh `credentials` vẫn hiển thị thông tin khởi tạo. Với bản source khôi phục giải nén riêng, thêm `--deploy-dir "$HOME/TNAC+"` để dùng cấu hình và cơ sở dữ liệu của bản đang chạy.
+Đăng nhập lại bằng mật khẩu mới và TOTP hiện có nếu VM yêu cầu MFA. Lệnh `credentials` vẫn hiển thị thông tin khởi tạo. Với bản source khôi phục giải nén riêng, thêm `--deploy-dir "$HOME/TNAC+"` để dùng cấu hình và cơ sở dữ liệu của bản đang chạy. Nếu quản trị viên cài đặt gốc bị một quản trị viên khác tắt ở chế độ chỉ mật khẩu, chạy `sudo bash tnac enable-admin` và gõ `ENABLE` để kích hoạt lại mà vẫn giữ mật khẩu và cấu hình MFA hiện có.
 
 ## Mở khóa tài khoản
 
@@ -78,7 +80,7 @@ Trong **Users**, chọn **Unlock** cho tài khoản đang bị khóa và xác nh
 
 ## Tương thích cơ sở dữ liệu
 
-v1.2.2 giữ 37 migration của bản v1.0 đã phát hành. Xem UPGRADE.vi.md để nâng cấp bản đang chạy. Sao lưu PostgreSQL và giữ image dịch vụ cũ trước khi nâng cấp.
+Bản cài mới áp dụng 38 migration, bổ sung `038_web_administrators.sql` cho tài khoản Web Administrators riêng biệt. Xem UPGRADE.vi.md để nâng cấp bản đang chạy từ 37 migration. Sao lưu PostgreSQL và giữ image dịch vụ cũ trước khi nâng cấp.
 
 
 ## Khóa tài khoản đăng nhập thiết bị

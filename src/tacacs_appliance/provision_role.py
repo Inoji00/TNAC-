@@ -126,6 +126,16 @@ def _provision_role(
             )
         if administration:
             connection.execute(
+                sql.SQL("GRANT SELECT ON {}.web_administrators TO {}").format(
+                    namespace, target
+                )
+            )
+            connection.execute(
+                sql.SQL(
+                    "GRANT EXECUTE ON FUNCTION {}.add_web_administrator(uuid,uuid,uuid,text,text) TO {}"
+                ).format(namespace, target)
+            )
+            connection.execute(
                 sql.SQL(
                     "GRANT EXECUTE ON FUNCTION {}.set_device_console_access(uuid,uuid,uuid,boolean) TO {}"
                 ).format(namespace, target)

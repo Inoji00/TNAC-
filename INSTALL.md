@@ -22,7 +22,7 @@ Fresh installs start Device Syslog automatically on UDP/514 bound to the selecte
 ## Download and install
 
 ```bash
-git clone https://github.com/Inoji00/TACACS.git 'TNAC+'
+git clone https://github.com/Inoji00/TNAC-.git 'TNAC+'
 cd 'TNAC+'
 sudo bash install.sh
 ```
@@ -30,7 +30,7 @@ sudo bash install.sh
 If you have the installer ZIP and its checksum, use:
 
 ```bash
-sha256sum -c TNAC-v1.2.2.zip.sha256 && unzip TNAC-v1.2.2.zip
+sha256sum -c TNAC-v1.3.0.zip.sha256 && unzip TNAC-v1.3.0.zip
 cd 'TNAC+'
 sudo bash install.sh
 ```

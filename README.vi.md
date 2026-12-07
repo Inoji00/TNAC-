@@ -1,4 +1,4 @@
-# TNAC+ v1.2.2
+# TNAC+ v1.3.0
 
 [English](README.md) · **Tiếng Việt**
 
@@ -6,7 +6,7 @@
 
 TNAC+ giúp kỹ sư mạng quản lý quyền truy cập thiết bị, theo dõi phiên quản trị và tìm sự kiện Syslog từ một Web console. Người vận hành có thể gửi cảnh báo đến Slack hoặc Mattermost.
 
-**[Kiểm chứng bảo mật](SECURITY-VALIDATION.vi.md)** · [Kết quả CI theo commit](https://github.com/Inoji00/TACACS/actions/workflows/ci.yml) · [Chạy lại kiểm thử và quét image](TESTING.vi.md)
+**[Kiểm chứng bảo mật](SECURITY-VALIDATION.vi.md)** · [Kết quả CI theo commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Chạy lại kiểm thử và quét image](TESTING.vi.md)
 
 > [!IMPORTANT]
 > **Đã kiểm chứng trên switch Cisco.** TNAC+ đã được thử trên Cisco Catalyst 2960X trong lab với đăng nhập TACACS+, cấp quyền EXEC, ghi log phiên và lệnh, và thu Syslog vận hành. Khả năng tương thích phụ thuộc model, hệ điều hành, firmware và cấu hình switch.
@@ -20,7 +20,7 @@ Clone nhánh mặc định bên dưới để lấy bộ cài hiện tại.
 Cần Ubuntu amd64, Python 3.12 trở lên có venv, Docker Engine, Buildx, Compose v2 và IPv4 quản trị. VM cần Internet để tải image nền và dependency.
 
 ```bash
-git clone https://github.com/Inoji00/TACACS.git 'TNAC+'
+git clone https://github.com/Inoji00/TNAC-.git 'TNAC+'
 cd 'TNAC+'
 sudo bash install.sh
 sudo bash tnac status

@@ -38,7 +38,7 @@ The scan counts above apply to the candidate images. A fresh online build can re
 
 The committed [tests](tests/) and [GitHub Actions workflow](.github/workflows/ci.yml) are the reproducible evidence. See [TESTING.md](TESTING.md) for clean-checkout commands, test scope, artifact locations and scan policy. CI builds both runtime images, runs Linux socket/TLS tests, full regression with disposable PostgreSQL, packaged-console checks and Compose smoke tests, and scans both complete images with Trivy.
 
-Use the [run for the exact commit](https://github.com/Inoji00/TACACS/actions/workflows/ci.yml). JSON evidence separates passed, skipped, excluded and failed cases. The HIGH/CRITICAL gate includes unfixed findings and fails when a scan report is unavailable. Old candidate counts and exported-filesystem results above do not satisfy this gate. This document does not claim that the current images are free of CVEs.
+Use the [run for the exact commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml). JSON evidence separates passed, skipped, excluded and failed cases. The HIGH/CRITICAL gate includes unfixed findings and fails when a scan report is unavailable. Old candidate counts and exported-filesystem results above do not satisfy this gate. This document does not claim that the current images are free of CVEs.
 
 The earlier “424 tests passed” statement described a local, partial run whose test sources were omitted from the original publication. It is not a reproducible CI result and is superseded by commit-linked workflow reports. The immutable v1.1.0 tag and installer ZIP have not been rewritten; the new test infrastructure is on main.
 

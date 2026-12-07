@@ -1,4 +1,4 @@
-# TNAC+ v1.2.2
+# TNAC+ v1.3.0
 
 **English** · [Tiếng Việt](README.vi.md)
 
@@ -6,7 +6,7 @@
 
 TNAC+ gives network engineers a web console to manage device access, review administrator sessions and search operational Syslog. Operators can send alerts to Slack or Mattermost.
 
-**[Security validation](SECURITY-VALIDATION.md)** · [CI results by commit](https://github.com/Inoji00/TACACS/actions/workflows/ci.yml) · [Reproduce tests and image scans](TESTING.md)
+**[Security validation](SECURITY-VALIDATION.md)** · [CI results by commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Reproduce tests and image scans](TESTING.md)
 
 > [!IMPORTANT]
 > **Cisco switch integration verified.** TNAC+ has been tested on a Cisco Catalyst 2960X in the lab for TACACS+ sign-in, EXEC authorization, session and command accounting, and receipt of operational Syslog. Compatibility depends on the switch model, OS, firmware and configuration.
@@ -20,7 +20,7 @@ Clone the default branch below for the current installer.
 Use an amd64 Ubuntu VM with Python 3.12 or later and venv, Docker Engine, Buildx, Compose v2, and a management IPv4 address. The VM needs Internet access to fetch base images and dependencies.
 
 ```bash
-git clone https://github.com/Inoji00/TACACS.git 'TNAC+'
+git clone https://github.com/Inoji00/TNAC-.git 'TNAC+'
 cd 'TNAC+'
 sudo bash install.sh
 sudo bash tnac status

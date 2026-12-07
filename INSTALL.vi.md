@@ -22,7 +22,7 @@ Bản cài mới tự bật Device Syslog qua UDP/514 trên IPv4 máy chủ đã
 ## Tải source và cài
 
 ```bash
-git clone https://github.com/Inoji00/TACACS.git 'TNAC+'
+git clone https://github.com/Inoji00/TNAC-.git 'TNAC+'
 cd 'TNAC+'
 sudo bash install.sh
 ```
@@ -30,7 +30,7 @@ sudo bash install.sh
 Với ZIP và checksum được cung cấp cùng nhau, có thể dùng:
 
 ```bash
-sha256sum -c TNAC-v1.2.2.zip.sha256 && unzip TNAC-v1.2.2.zip
+sha256sum -c TNAC-v1.3.0.zip.sha256 && unzip TNAC-v1.3.0.zip
 cd 'TNAC+'
 sudo bash install.sh
 ```

@@ -30,6 +30,9 @@ def reset_admin(connection, tenant: UUID, user: UUID, password: str) -> None:
                                AND g.user_id=u.id AND g.permission='console.read')
                    AND EXISTS (SELECT 1 FROM admin_grants g WHERE g.tenant_id=u.tenant_id
                                AND g.user_id=u.id AND g.permission='users.manage')
+                   AND (NOT EXISTS (SELECT 1 FROM web_administrators w WHERE w.tenant_id=u.tenant_id)
+                        OR EXISTS (SELECT 1 FROM web_administrators w
+                                   WHERE w.tenant_id=u.tenant_id AND w.user_id=u.id AND w.installation))
                RETURNING u.id""",
             (password_hash, tenant, user),
         ).fetchone()
@@ -45,15 +48,56 @@ def reset_admin(connection, tenant: UUID, user: UUID, password: str) -> None:
         )
 
 
+def enable_admin(connection, tenant: UUID, user: UUID) -> None:
+    with connection.transaction():
+        validate_schema(connection)
+        row = connection.execute(
+            """UPDATE users AS u SET enabled=true, failed_logins=0, locked=false
+               WHERE u.tenant_id=%s AND u.id=%s AND NOT u.deleted
+                 AND EXISTS (SELECT 1 FROM admin_grants g WHERE g.tenant_id=u.tenant_id
+                             AND g.user_id=u.id AND g.permission='users.manage')
+                 AND EXISTS (SELECT 1 FROM admin_grants g WHERE g.tenant_id=u.tenant_id
+                             AND g.user_id=u.id AND g.permission='console.read')
+                 AND (NOT EXISTS (SELECT 1 FROM web_administrators w WHERE w.tenant_id=u.tenant_id)
+                      OR EXISTS (SELECT 1 FROM web_administrators w
+                                 WHERE w.tenant_id=u.tenant_id AND w.user_id=u.id AND w.installation))
+               RETURNING u.id""",
+            (tenant, user),
+        ).fetchone()
+        if row is None:
+            raise PermissionError("installation administrator unavailable")
+        PostgresAuditWriter(None, str(tenant)).append_in_transaction(
+            connection,
+            actor="local-root",
+            source="local-cli",
+            action="admin.account.enable",
+            target=str(user),
+            result="success",
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tenant-id", type=UUID, required=True)
     parser.add_argument("--user-id", type=UUID, required=True)
+    parser.add_argument("--enable", action="store_true")
     args = parser.parse_args()
     if os.geteuid() != 0 or not sys.stdin.isatty() or not sys.stdout.isatty():
         print("Run from a private root terminal.", file=sys.stderr)
         return 1
     try:
+        if args.enable:
+            if (
+                input("Enable the installation administrator? Type ENABLE: ")
+                != "ENABLE"
+            ):
+                print("Enable cancelled.")
+                return 1
+            dsn = read_secret(Path("/run/provision/owner_dsn")).decode().strip()
+            with psycopg.connect(dsn, connect_timeout=5) as connection:
+                enable_admin(connection, args.tenant_id, args.user_id)
+            print("Administrator enabled. Use the existing password and MFA settings.")
+            return 0
         if (
             input(
                 "Reset the installation administrator password and end its Web sessions? Type RESET: "
@@ -79,7 +123,7 @@ def main() -> int:
         return 1
     except Exception:
         print(
-            "Password reset failed. Check database readiness, schema and administrator state.",
+            "Administrator recovery failed. Check database readiness, schema and administrator state.",
             file=sys.stderr,
         )
         return 1

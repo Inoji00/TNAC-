@@ -470,3 +470,75 @@ class AdminApiTests(unittest.TestCase):
         grants = PostgresAdminPermissions(pool, "00000000-0000-0000-0000-000000000001")
         self.assertFalse(grants("00000000-0000-0000-0000-000000000002", "superuser"))
         pool.connection.assert_not_called()
+
+    def test_web_admins_boundary_requires_password_only_and_strict_http(self):
+        actor = str(UUID(int=10))
+        target = str(UUID(int=11))
+        self.sessions.resolve.return_value = actor
+        identities = Mock()
+        # Disabled when password_only is False
+        self.app = AdminApi(
+            self.sessions, self.permissions, b"k" * 32, "https://localhost:8443",
+            identities=identities, password_only=False,
+        )
+        self.assertEqual(self.request(PATH_INFO="/api/web-admins")["status"], "404 Not Found")
+
+        self.app = AdminApi(
+            self.sessions, self.permissions, b"k" * 32, "https://localhost:8443",
+            identities=identities, password_only=True,
+        )
+        headers = {
+            "HTTP_ORIGIN": "https://localhost:8443",
+            "HTTP_X_CSRF_TOKEN": self.app.csrf_token(TOKEN),
+        }
+        with patch("tacacs_appliance.web_admins.WebAdmins") as web_cls:
+            service = web_cls.return_value
+            service.members.return_value = {"items": [], "actor": actor}
+            self.assertEqual(
+                self.request(PATH_INFO="/api/web-admins", QUERY_STRING="x=1")["status"],
+                "400 Bad Request",
+            )
+            self.assertEqual(self.request(PATH_INFO="/api/web-admins")["status"], "200 OK")
+            service.members.assert_called_once_with(UUID(actor))
+
+            # Non-JSON content type -> 415
+            self.assertEqual(
+                self.request(
+                    PATH_INFO="/api/web-admins", REQUEST_METHOD="POST",
+                    CONTENT_TYPE="text/plain", CONTENT_LENGTH="2",
+                    **headers, **{"wsgi.input": io.BytesIO(b"{}")},
+                )["status"],
+                "415 Unsupported Media Type",
+            )
+            # JSON list ["username", "password"] must not pass set(fields) check -> 400
+            array_body = b'["username","password"]'
+            self.assertEqual(
+                self.request(
+                    PATH_INFO="/api/web-admins", REQUEST_METHOD="POST",
+                    CONTENT_TYPE="application/json", CONTENT_LENGTH=str(len(array_body)),
+                    **headers, **{"wsgi.input": io.BytesIO(array_body)},
+                )["status"],
+                "400 Bad Request",
+            )
+            service.create.assert_not_called()
+
+            # Valid change & PermissionError mapping
+            change_body = json.dumps({"subject": target, "operation": "disable"}).encode()
+            self.assertEqual(
+                self.request(
+                    PATH_INFO="/api/web-admins", REQUEST_METHOD="POST",
+                    CONTENT_TYPE="application/json", CONTENT_LENGTH=str(len(change_body)),
+                    **headers, **{"wsgi.input": io.BytesIO(change_body)},
+                )["status"],
+                "200 OK",
+            )
+            service.change.assert_called_once_with(UUID(actor), subject=target, operation="disable")
+            service.change.side_effect = PermissionError("protected administrator")
+            self.assertEqual(
+                self.request(
+                    PATH_INFO="/api/web-admins", REQUEST_METHOD="POST",
+                    CONTENT_TYPE="application/json", CONTENT_LENGTH=str(len(change_body)),
+                    **headers, **{"wsgi.input": io.BytesIO(change_body)},
+                )["status"],
+                "403 Forbidden",
+            )

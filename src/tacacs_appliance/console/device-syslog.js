@@ -6,17 +6,23 @@
     const t = (en, vi) => vietnamese ? vi : en;
     const [result, setResult] = hooks.useState(null);
     const [query, setQuery] = hooks.useState('');
-    const [busy, setBusy] = hooks.useState(false);
+    const [busy, setBusy] = hooks.useState(true);
     const [error, setError] = hooks.useState(false);
     const [invalid, setInvalid] = hooks.useState(false);
     const [profiles, setProfiles] = hooks.useState({});
     const [editing, setEditing] = hooks.useState(null);
     const [saving, setSaving] = hooks.useState(false);
     const [profileStatus, setProfileStatus] = hooks.useState('');
+    const resultsRequest = hooks.useRef(null);
     const types = {switch: 'Switch', router: 'Router', firewall: 'Firewall',
       unclassified: t('Unclassified', 'Chưa phân loại')};
     const profileEndpoint = '/api/device-syslog/profiles';
     const profileError = t('Unable to update device profiles.', 'Không cập nhật được profile thiết bị.');
+
+    hooks.useEffect(() => {
+      void load('');
+      return () => resultsRequest.current?.abort();
+    }, []);
 
     hooks.useEffect(() => {
       const request = new AbortController();
@@ -48,8 +54,8 @@
         const data = await response.json();
         setProfiles(data.profiles);
         setEditing(null);
-        setResult(null);
         setProfileStatus('saved');
+        await load(query);
       } catch {
         setProfileStatus('failed');
       } finally {
@@ -76,19 +82,22 @@
 
 
     async function load(filters, before) {
+      resultsRequest.current?.abort();
+      const request = new AbortController();
+      resultsRequest.current = request;
       const params = new URLSearchParams(filters);
       if (before) params.set('before', String(before));
       setBusy(true);
       setError(false);
       try {
-        const response = await fetch('/api/device-syslog?' + params, {cache:'no-store'});
+        const response = await fetch('/api/device-syslog?' + params, {cache:'no-store', signal:request.signal});
         if (!response.ok) throw new Error('syslog request failed');
         const next = await response.json();
-        setResult(next);
+        if (!request.signal.aborted) setResult(next);
       } catch {
-        setError(true);
+        if (!request.signal.aborted) setError(true);
       } finally {
-        setBusy(false);
+        if (!request.signal.aborted) setBusy(false);
       }
     }
 
@@ -106,6 +115,12 @@
       }
       setQuery(params.toString());
       void load(params);
+    }
+
+    function clearFilters() {
+      setInvalid(false);
+      setQuery('');
+      void load('');
     }
 
     const field = (name, label, type = 'text') => jsxs('label', {children:[
@@ -139,8 +154,7 @@
         ]},editing?.source || 'new'),
         jsx('p',{role:profileStatus === 'failed' ? 'alert' : 'status',
           children:profileStatus === 'failed' ? profileError : profileStatus === 'saved'
-            ? t('Profiles updated. Search again to apply the change.',
-                'Đã cập nhật profile. Bấm Tìm kiếm để áp dụng thay đổi.') : ''}),
+            ? t('Profiles updated.','Đã cập nhật profile.') : ''}),
         Object.keys(profiles).length > 0 && jsx('ul',{className:'device-syslog-profile-list',children:
           Object.entries(profiles).map(([source,item])=>jsxs('li',{children:[
             jsx('span',{children:item.name+' · '+source+' · '+types[item.profile]}),
@@ -153,7 +167,7 @@
           ]},source)),
         }),
       ]}),
-      jsxs('form',{className:'list-toolbar device-syslog-filters', onSubmit:filter, children:[
+      jsxs('form',{className:'list-toolbar device-syslog-filters', onSubmit:filter, onReset:clearFilters, children:[
         field('source', t('Source IP','IP nguồn')),
         jsxs('label',{children:[t('Profile','Profile'),jsx('select',{name:'profile',children:[
           jsx('option',{value:'',children:t('All profiles','Tất cả profile')},'all'),
@@ -166,18 +180,28 @@
           ...labels.map((label,i)=>jsx('option',{value:i,children:i+' · '+label},i)),
         ]})]}),
         field('q',t('Message contains','Nội dung chứa')),
-        jsx('button',{disabled:busy || saving,children:t('Search','Tìm kiếm')}),
+        jsxs('div',{className:'device-syslog-actions',children:[
+          jsx('button',{type:'submit',disabled:busy || saving,children:t('Search','Tìm kiếm')}),
+          jsx('button',{type:'reset',className:'secondary',disabled:busy || saving,children:t('Clear filters','Xóa bộ lọc')}),
+        ]}),
       ]}),
       invalid && jsx('p',{role:'alert',children:t('From must be before To.','Thời điểm bắt đầu phải trước thời điểm kết thúc.')}),
-      error && jsx('p',{role:'alert',children:t('Unable to load Syslog. Check access and filters and try again.','Không tải được Syslog. Kiểm tra quyền và bộ lọc rồi thử lại.')}),
-      result && !result.collector_ready && jsx('p',{role:'status',children:t('The Syslog store is not ready.','Kho Syslog chưa sẵn sàng.')}),
-      result?.collector_ready && !result.items.length && jsx('p',{role:'status',children:t('No matching events.','Không có sự kiện phù hợp.')}),
+      jsx('p',{className:'device-syslog-status',role:error?'alert':'status',children:
+        busy ? t('Loading Syslog…','Đang tải Syslog…') :
+          error ? (result
+            ? t('Request failed. Showing the previous results.','Yêu cầu thất bại. Đang hiển thị kết quả trước đó.')
+            : t('Unable to load Syslog. Check access and try again.','Không tải được Syslog. Kiểm tra quyền rồi thử lại.')) :
+          result && !result.collector_ready ? t('The Syslog store is not ready.','Kho Syslog chưa sẵn sàng.') :
+          result?.items.length ? t(`Events on this page: ${result.items.length}`,`Sự kiện trên trang: ${result.items.length}`) :
+          result ? t('No matching events. Try clearing the filters.','Không có sự kiện phù hợp. Hãy thử xóa bộ lọc.') : ''}),
       result?.items.length > 0 && jsx('div',{className:'device-syslog-table',children:jsxs('table',{children:[
         jsx('thead',{children:jsx('tr',{children:headings.map(label=>jsx('th',{scope:'col',children:label},label))})}),
         jsx('tbody',{children:result.items.map(row=>jsxs('tr',{children:[
           jsx('td',{children:new Date(row.received).toLocaleString(vietnamese?'vi-VN':'en',{hourCycle:'h23'})}),
           jsx('td',{children:row.source}),
-          jsx('td',{children:row.severity == null ? '—' : row.severity+' · '+labels[row.severity]}),
+          jsx('td',{children:row.severity == null ? '—' : jsx('span',{
+            className:'device-syslog-severity', 'data-level':row.severity, children:row.severity+' · '+labels[row.severity],
+          })}),
           jsx('td',{children:jsxs('details',{className:'device-syslog-message',children:[
             jsx('summary',{children:jsx('span',{children:row.message.replace(/\r\n|[\r\n]/g,' ↵ ')})}),
             jsx('pre',{children:row.message}),

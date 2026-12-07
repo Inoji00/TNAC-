@@ -2,6 +2,13 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.3.0 — 2026-12-07
+
+- Add dedicated Web Administrators (`038_web_administrators.sql`) for password-only deployments, managed through `/api/web-admins` and the `Administrators` console view while keeping device identity groups separate.
+- Add `tnac enable-admin` to reactivate or unlock the installation administrator from a private root terminal, and rotate console grant generations when accounts are disabled or locked so revoked password-only sessions stay invalid.
+- Add `scripts/update_web_admins.py` for atomic upgrades from 37 to 38 migrations, enforce database immutability checks on `web_administrators`, and record target usernames in Activity Log events.
+- Add request cancellation, filter reset, event counts and severity badges to the Device Syslog console, and point repository links to `Inoji00/TNAC-`.
+
 ## v1.2.2 — 2026-12-01
 
 - Require Alpine libxml2 2.13.9-r2 or later when building the PostgreSQL image.

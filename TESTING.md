@@ -2,15 +2,15 @@
 
 **English** · [Tiếng Việt](TESTING.vi.md)
 
-The [Tests and image security workflow](https://github.com/Inoji00/TACACS/actions/workflows/ci.yml) runs on pushes to `main`, pull requests and manual dispatch. Use the run for the **exact commit** under review; an old green run does not validate newer source or a new build. No deployed appliance, Slack webhook or operator database is used.
+The [Tests and image security workflow](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) runs on pushes to `main`, pull requests and manual dispatch. Use the run for the **exact commit** under review; an old green run does not validate newer source or a new build. No deployed appliance, Slack webhook or operator database is used.
 
 ## Run from a clean checkout
 
 Use Linux, Python 3.12+, Docker Engine with Compose v2, and Node.js 22 with npm. Internet access is required to install dependencies, pull base images and update Trivy's vulnerability database. Run Docker commands as an account with Docker access. Use a disposable machine for integration tests.
 
 ```bash
-git clone https://github.com/Inoji00/TACACS.git
-cd TACACS
+git clone https://github.com/Inoji00/TNAC-.git
+cd TNAC-
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[test]'

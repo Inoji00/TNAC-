@@ -2,15 +2,15 @@
 
 [English](TESTING.md) · **Tiếng Việt**
 
-[Workflow Tests and image security](https://github.com/Inoji00/TACACS/actions/workflows/ci.yml) chạy khi push vào `main`, tạo pull request hoặc bấm chạy thủ công. Đối chiếu **đúng commit** cần kiểm tra; kết quả cũ không chứng minh source hay image mới đã đạt. CI không dùng VM đang vận hành, webhook Slack hay cơ sở dữ liệu của người dùng.
+[Workflow Tests and image security](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) chạy khi push vào `main`, tạo pull request hoặc bấm chạy thủ công. Đối chiếu **đúng commit** cần kiểm tra; kết quả cũ không chứng minh source hay image mới đã đạt. CI không dùng VM đang vận hành, webhook Slack hay cơ sở dữ liệu của người dùng.
 
 ## Chạy từ checkout sạch
 
 Cần Linux, Python 3.12+, Docker Engine có Compose v2 và Node.js 22 có npm. Cần Internet để cài dependency, tải image nền và cơ sở dữ liệu CVE. Tài khoản chạy phải có quyền dùng Docker. Nên dùng máy dùng một lần cho integration test.
 
 ```bash
-git clone https://github.com/Inoji00/TACACS.git
-cd TACACS
+git clone https://github.com/Inoji00/TNAC-.git
+cd TNAC-
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[test]'

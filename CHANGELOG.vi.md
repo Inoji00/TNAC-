@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.3.0 — 07/12/2026
+
+- Bổ sung quản lý nhiều tài khoản Web Administrators riêng biệt (`038_web_administrators.sql`) cho chế độ đăng nhập bằng mật khẩu qua `/api/web-admins` và trang `Quản trị viên`, tách biệt khỏi nhóm danh tính thiết bị.
+- Thêm lệnh `tnac enable-admin` để bật lại hoặc mở khóa quản trị viên cài đặt gốc từ terminal root riêng; tự động xoay `generation` của quyền console khi tài khoản bị tắt hoặc khóa để phiên cũ không thể dùng lại.
+- Thêm `scripts/update_web_admins.py` để nâng cấp nguyên tử từ 37 lên 38 migration, kiểm tra bất biến quyền DB trên bảng `web_administrators` và lưu tên tài khoản đích trong Activity Log.
+- Cải tiến giao diện Device Syslog với hủy truy vấn cũ, nút xóa bộ lọc, đếm sự kiện và nhãn màu mức độ; đồng bộ liên kết repository sang `Inoji00/TNAC-`.
+
 ## v1.2.2 — 01/12/2026
 
 - Image PostgreSQL yêu cầu libxml2 của Alpine từ 2.13.9-r2 trở lên khi build.

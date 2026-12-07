@@ -15,6 +15,7 @@ class AdminConsole:
                 "console.css",
                 "connection-guide.js",
                 "device-syslog.js",
+                "web-admins.js",
             )
         }
 
@@ -24,6 +25,7 @@ class AdminConsole:
             "/": ("index.html", "text/html; charset=utf-8"),
             "/console.css": ("console.css", "text/css; charset=utf-8"),
             "/console.js": ("console.js", "text/javascript; charset=utf-8"),
+            "/web-admins.js": ("web-admins.js", "text/javascript; charset=utf-8"),
             "/device-syslog.js": ("device-syslog.js", "text/javascript; charset=utf-8"),
             "/connection-guide.js": (
                 "connection-guide.js",

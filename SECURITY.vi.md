@@ -38,7 +38,7 @@ Các số trên thuộc về image ứng viên. Source online có thể lấy ba
 
 [Bộ test trong repo](tests/) và [GitHub Actions](.github/workflows/ci.yml) cung cấp bằng chứng có thể chạy lại. Xem [TESTING.vi.md](TESTING.vi.md) để lấy CLI từ checkout sạch, phạm vi kiểm tra, vị trí artifact và chính sách quét. CI build cả hai image runtime, chạy socket/TLS Linux, hồi quy với PostgreSQL dùng một lần, kiểm tra console đóng gói và Compose smoke, đồng thời quét hai image đầy đủ bằng Trivy.
 
-Đối chiếu [lần chạy đúng commit](https://github.com/Inoji00/TACACS/actions/workflows/ci.yml). JSON tách riêng pass, skip, loại khỏi lượt chạy và lỗi. Gate HIGH/CRITICAL tính cả CVE chưa có bản vá; thiếu báo cáo cũng thất bại. Số liệu ứng viên và kết quả filesystem cũ ở trên không đáp ứng gate này. Tài liệu không tuyên bố image hiện tại hết CVE.
+Đối chiếu [lần chạy đúng commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml). JSON tách riêng pass, skip, loại khỏi lượt chạy và lỗi. Gate HIGH/CRITICAL tính cả CVE chưa có bản vá; thiếu báo cáo cũng thất bại. Số liệu ứng viên và kết quả filesystem cũ ở trên không đáp ứng gate này. Tài liệu không tuyên bố image hiện tại hết CVE.
 
 Câu “424 tests passed” trước đây thuộc lượt local chưa đầy đủ và bản xuất bản ban đầu thiếu source test. Đây không phải kết quả CI có thể tái lập; thay bằng báo cáo workflow gắn với commit. Tag và ZIP v1.1.0 bất biến không bị ghi đè; hạ tầng test mới nằm trên main.
 

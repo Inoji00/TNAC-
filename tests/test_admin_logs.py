@@ -67,6 +67,21 @@ class LogTests(unittest.TestCase):
         self.assertEqual((second['target_name'],second['target_name_source']),('renamed-user','current'))
         self.assertIsNone(first['attempted_username'])
 
+    def test_web_admin_target_name_is_projected_and_searchable(self):
+        service, _, db = self.repository()
+        row = (
+            UUID(ACTOR), 10, datetime.now(timezone.utc), ACTOR,
+            'admin-web', 'web.admin.create', MEMBER, 'success',
+            None, None, 'root-admin', None, 'co-admin',
+        )
+        db.execute.return_value.fetchall.return_value = [
+            (*row, {'target_name': 'co-admin'}),
+        ]
+        items = service.read(ACTOR, search='co-admin')['items']
+        statement, _ = db.execute.call_args.args
+        self.assertIn("'web.admin.create'", statement)
+        self.assertEqual((items[0]['target_name'], items[0]['target_name_source']), ('co-admin', 'event'))
+
     def test_denied_principal_cannot_read_or_aggregate(self):
         service,_,db=self.repository();db.execute.return_value.fetchone.return_value=None
         with self.assertRaises(PermissionError):service.read(ACTOR)

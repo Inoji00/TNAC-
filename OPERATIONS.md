@@ -11,6 +11,8 @@ Run these commands from the directory containing `tnac` on the server where TNAC
 | `sudo bash tnac stop` | Stop the stack and retain the PostgreSQL volume. |
 | `sudo bash tnac snapshot` | Refresh the service and endpoint status snapshot. |
 | `sudo bash tnac credentials` | Show the initial credentials and TOTP setup data. Run it in a private terminal and keep the output confidential. |
+| `sudo bash tnac reset-admin` | Reset the installation administrator password and revoke its Web sessions. |
+| `sudo bash tnac enable-admin` | Re-enable or unlock the installation administrator from a private root terminal. |
 | `sudo bash tnac rebind` | Apply a new IP address or domain and HTTPS certificate. Use a maintenance window because services may be recreated. |
 
 ## Troubleshoot services
@@ -70,7 +72,7 @@ sudo bash tnac reset-admin
 
 Type `RESET` to confirm and enter the new password twice. The command targets the administrator recorded at installation. It clears failed password attempts, unlocks an enabled account, invalidates its Web sessions and records `admin.password.reset` in Audit Logs. Sign in with the new password and your existing TOTP if MFA is enabled.
 
-For a separate checkout containing the recovery command, pass `--deploy-dir "$HOME/TNAC+"` to target the running installation. The command reuses the existing initializer image and database connection, then removes its temporary container.
+For a separate checkout containing the recovery command, pass `--deploy-dir "$HOME/TNAC+"` to target the running installation. The command reuses the existing initializer image and database connection, then removes its temporary container. If another administrator disabled the installation administrator in password-only mode, run `sudo bash tnac enable-admin` and type `ENABLE` to reactivate it while preserving its existing password and MFA settings.
 
 ## Unlock a user account
 
@@ -78,7 +80,7 @@ In **Users**, select **Unlock** for the locked account and confirm the action. T
 
 ## Schema compatibility
 
-v1.2.2 uses the same 37 migrations as the published v1.0 release. See UPGRADE.md for the existing-deployment procedure. Back up PostgreSQL and keep the previous service images before upgrading.
+Fresh installations apply 38 migrations, adding `038_web_administrators.sql` for dedicated Web Administrators. See UPGRADE.md for upgrading an existing 37-migration deployment. Back up PostgreSQL and keep the previous service images before upgrading.
 
 
 ## Device login lockout

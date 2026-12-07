@@ -15,6 +15,7 @@ class DatabaseRoleTests(unittest.TestCase):
         validate_admin_role(connection)
         calls=connection.execute.call_args_list
         self.assertTrue(any(c.args[1]==("schema_migrations","INSERT") for c in calls if len(c.args)>1))
+        self.assertTrue(any(c.args[1]==("web_administrators","INSERT") for c in calls if len(c.args)>1))
     def test_restricted_role_passes_all_checks(self):
         connection = Mock()
         connection.execute.return_value.fetchone.side_effect = [(False,), (False,), (False,)]
@@ -22,6 +23,7 @@ class DatabaseRoleTests(unittest.TestCase):
         self.assertEqual(connection.execute.call_count, 3)
         self.assertIn('has_any_column_privilege',connection.execute.call_args.args[0])
         self.assertIn('policy_simulation_reports',connection.execute.call_args.args[0])
+        self.assertIn('web_administrators',connection.execute.call_args.args[0])
 
     def test_admin_profile_rejects_simulation_evidence_column_update(self):
         connection=Mock()

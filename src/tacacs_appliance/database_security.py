@@ -46,7 +46,11 @@ def validate_runtime_role(connection) -> None:
         "OR has_table_privilege(current_user,'network_device_groups','DELETE') "
         "OR has_any_column_privilege(current_user,'policy_retirements','INSERT') "
         "OR has_any_column_privilege(current_user,'identity_groups','UPDATE') "
-        "OR has_table_privilege(current_user,'identity_groups','DELETE')"
+        "OR has_table_privilege(current_user,'identity_groups','DELETE') "
+        "OR has_any_column_privilege(current_user,'web_administrators','INSERT') "
+        "OR has_any_column_privilege(current_user,'web_administrators','UPDATE') "
+        "OR has_table_privilege(current_user,'web_administrators','DELETE') "
+        "OR has_table_privilege(current_user,'web_administrators','TRUNCATE')"
     ).fetchone()
     if unsafe is None or unsafe[0]:
         raise ValueError("AAA role has forbidden audit or policy mutation privileges")
@@ -61,12 +65,16 @@ def validate_admin_role(connection) -> None:
         "schema_migrations",
         "device_runtime_observations",
         "policy_retirements",
+        "web_administrators",
+    )
+    insert_forbidden = (
+        "schema_migrations",
+        "device_runtime_observations",
+        "web_administrators",
     )
     for table in immutable:
         privileges = ("UPDATE", "DELETE", "TRUNCATE") + (
-            ("INSERT",)
-            if table in ("schema_migrations", "device_runtime_observations")
-            else ()
+            ("INSERT",) if table in insert_forbidden else ()
         )
         for privilege in privileges:
             function = (

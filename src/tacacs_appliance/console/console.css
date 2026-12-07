@@ -372,19 +372,43 @@ dialog{background:#fff;color:var(--text);border-color:var(--line)}dialog::backdr
 
 /* Console surfaces, navigation and interaction states. */
 :root {
-  --console-nav: #152840;
-  --console-ink: #192e45;
-  --console-muted: #52677c;
-  --console-line: #dce5ee;
-  --console-canvas: #f0f4f8;
+  --console-nav: #152437;
+  --console-ink: #14253a;
+  --console-muted: #4e6278;
+  --console-line: #d7e1eb;
+  --console-canvas: #f3f6fa;
   --console-accent: #08756b;
+  --console-accent-surface: #e6f4f0;
+  --console-table-head: #edf2f7;
+  --console-table-hover: #eef7f5;
+  --console-focus: #086e64;
+  --soc-canvas: #101d2c;
+  --soc-ice: #edf6fd;
+  --soc-ice-muted: #c2d3e2;
+  --soc-glass: #f0f7fc;
+  --soc-glass-edge: #d0e2ef;
+  --soc-depth: 0 14px 32px #030e2050, 0 2px 5px #04132436, inset 0 1px #ffffffbf;
 }
-body:has(.app-main) { background: var(--console-canvas); }
+body:has(.app-main) {
+  background-color: var(--soc-canvas);
+  background-image:
+    radial-gradient(ellipse at 85% 0%, #234c62 0, transparent 58%),
+    radial-gradient(ellipse at 3% 32%, #163847 0, transparent 52%),
+    linear-gradient(#b7dcf00a 1px, transparent 1px),
+    linear-gradient(90deg, #b7dcf00a 1px, transparent 1px);
+  background-size: auto, auto, 32px 32px, 32px 32px;
+}
 .app-header {
+  background: var(--soc-glass);
   padding: 12px clamp(16px, 2.5vw, 32px);
   gap: 16px;
   border-bottom-color: var(--console-line);
-  box-shadow: 0 1px 3px #1528400a;
+  box-shadow: 0 8px 22px #04132435, inset 0 1px #fff;
+}
+.app-main .sidebar {
+  background: linear-gradient(155deg, #1c364c, #12253b 67%);
+  border-color: #507488;
+  box-shadow: 0 16px 35px #030e2066, inset 0 1px #d5eeff22;
 }
 .app-header .brand { color: var(--console-ink); }
 .app-header > span:nth-child(2) {
@@ -417,25 +441,59 @@ body:has(.app-main) { background: var(--console-canvas); }
   outline-offset: -3px;
 }
 .app-main .page-heading {
-  padding: 1px 0 16px;
-  border-bottom: 1px solid var(--console-line);
+  padding: 2px 0 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #b3d9ef40;
 }
-.app-main .page-heading h1 { color: var(--console-ink); font-weight: 730; }
-.app-main .page-parent { color: var(--console-muted); font-size: 12px; }
+.app-main .page-heading h1 {
+  color: var(--soc-ice);
+  font-size: clamp(1.45rem, 2.1vw, 2rem);
+  font-weight: 720;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.app-main .page-parent { color: var(--soc-ice-muted); font-size: .8125rem; }
 .app-main .card {
-  border-color: var(--console-line);
-  border-radius: 12px;
-  box-shadow: 0 2px 5px #162e4808;
+  background: linear-gradient(145deg, #fbfdff, var(--soc-glass));
+  border-color: var(--soc-glass-edge);
+  border-radius: 14px;
+  box-shadow: var(--soc-depth);
 }
-.app-main .workspace table { font-size: 13px; }
+.app-main .card :is(h2,h3) { color: var(--console-ink); }
+.app-main .aaa-dashboard .dash-main-grid > .card {
+  min-width: 0;
+  border-color: var(--soc-glass-edge);
+  box-shadow: var(--soc-depth);
+}
+.app-main .aaa-dashboard .dash-inventory .dash-inventory-tile {
+  background: linear-gradient(145deg, #fff, #e8f3f8);
+  border-color: #c5dce8;
+  box-shadow: 0 3px 0 #d5e5ed, inset 0 1px #fff;
+}
+.app-main .aaa-dashboard .dash-inventory button.dash-inventory-tile:is(:hover,:focus-visible) {
+  background: #e4f6f2;
+  border-color: #639e94;
+}
+@supports (backdrop-filter: blur(14px)) {
+  .app-header { background: #edf6fce8; backdrop-filter: blur(14px); }
+  .app-main .sidebar {
+    background: linear-gradient(155deg, #1c364cee, #12253bf5 67%);
+    backdrop-filter: blur(14px);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .app-header { backdrop-filter: none; background: var(--soc-glass); }
+  .app-main .sidebar { backdrop-filter: none; background: var(--console-nav); }
+}
+.app-main .workspace table { font-size: .875rem; line-height: 1.5; }
 .app-main .workspace th {
-  background: #edf3f8;
-  color: #304b66;
-  font-size: 12px;
+  background: var(--console-table-head);
+  color: var(--console-ink);
+  font-size: .8125rem;
   font-weight: 700;
 }
 .app-main .workspace tbody tr:nth-child(even) { background: #f8fafc; }
-.app-main .workspace tbody tr:hover { background: #eaf3f8; }
+.app-main .workspace tbody tr:is(:hover,:focus-within) { background: var(--console-table-hover); }
 .app-main .workspace :is(td,th) { border-bottom-color: #e3eaf1; }
 .app-main .workspace .empty-state {
   border: 1px dashed #cbd9e6;
@@ -443,12 +501,20 @@ body:has(.app-main) { background: var(--console-canvas); }
   background: #f6f9fc;
   color: var(--console-muted);
 }
-.app-main .workspace :is(button,input,select,textarea,a):focus-visible {
-  outline-color: var(--console-accent);
+.app-main .workspace :is(button,input,select,textarea,a,summary):focus-visible {
+  outline: 2px solid var(--console-focus);
+  outline-offset: 2px;
 }
-.app-main .sidebar :is(button,a):focus-visible { outline-color: #9ae9dc; }
+.app-main .sidebar :is(button,a):focus-visible { outline-color: #9ae9dc; outline-offset: -3px; }
 .app-main .quick-setup { margin: 20px 0 0; }
-.app-main .dash-kpi:first-child { background: #183b54; border-color: #183b54; }
+.app-main .dash-kpi:first-child {
+  background: var(--console-accent-surface);
+  border-color: #afd5ca;
+  color: var(--console-ink);
+}
+.app-main .dash-kpi:first-child > small { color: var(--console-muted); }
+.app-main .dash-kpi > strong { font-size: clamp(1.65rem, 3vw, 2.125rem); }
+.app-main .dash-inventory button { min-height: 44px; }
 .app-main .dash-chart-fail { background: #bd5540; }
 .app-main .dash-dot.bad { background: #bd5540; }
 
@@ -1210,7 +1276,30 @@ main.login-page #login-panel form > button:hover { background: #9fe5fa; }
 }
 .workspace .device-syslog-filters label { min-width: 0; }
 .workspace .device-syslog-filters button { justify-self: start; }
-.device-syslog-table { overflow: auto; }
+.device-syslog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  grid-column: 1 / -1;
+}
+.device-syslog-actions button { min-height: 44px; }
+.device-syslog-status {
+  min-height: 1.5em;
+  margin-block: .5rem;
+  color: var(--console-muted);
+}
+.device-syslog-status[role="alert"] { color: #a43428; }
+.device-syslog-severity { font-weight: 650; }
+.device-syslog-severity:is([data-level="0"], [data-level="1"], [data-level="2"], [data-level="3"]) {
+  color: #a43428;
+}
+.device-syslog-severity[data-level="4"] { color: #81520c; }
+.device-syslog-severity[data-level="5"] { color: var(--console-accent); }
+.device-syslog-table {
+  overflow: auto;
+  border: 1px solid var(--console-line);
+  border-radius: 8px;
+}
 .device-syslog-table table { width: 100%; min-width: 48rem; table-layout: fixed; }
 .device-syslog-table th,
 .device-syslog-table td {
@@ -1222,7 +1311,11 @@ main.login-page #login-panel form > button:hover { background: #9fe5fa; }
 .device-syslog-table th:nth-child(1) { width: 10rem; }
 .device-syslog-table th:nth-child(2) { width: 8rem; }
 .device-syslog-table th:nth-child(3) { width: 9rem; }
-.device-syslog-message summary { cursor: pointer; }
+.device-syslog-message summary {
+  cursor: pointer;
+  min-height: 28px;
+  padding-block: 3px;
+}
 .device-syslog-message summary span {
   display: inline-block;
   max-width: calc(100% - 1.25em);
@@ -1233,9 +1326,27 @@ main.login-page #login-panel form > button:hover { background: #9fe5fa; }
 .device-syslog-message summary:focus-visible { outline-offset: -2px; }
 .device-syslog-message pre {
   margin: .5rem 0 0;
+  padding: .625rem .75rem;
+  border-radius: 6px;
+  background: var(--console-canvas);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: inherit;
+}
+
+@media (max-width: 760px) {
+  .device-syslog-table table { min-width: 0; }
+  .device-syslog-table th:nth-child(1) { width: 24%; }
+  .device-syslog-table th:nth-child(2) { width: 23%; }
+  .device-syslog-table th:nth-child(3) { width: 18%; }
+  .app-main .device-syslog-table :is(th,td) { padding-inline: 6px; }
+  .device-syslog-table :is(th,td) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    vertical-align: top;
+  }
+  .device-syslog-message summary { min-height: 44px; }
+  .device-syslog-message summary span { white-space: nowrap; }
 }
 
 .device-syslog-profiles { margin-block: 1rem; }

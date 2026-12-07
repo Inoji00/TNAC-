@@ -40,3 +40,23 @@ class AdminResetTests(unittest.TestCase):
             self.connection, actor="local-root", source="local-cli",
             action="admin.password.reset", target=str(self.user), result="success",
         )
+    @patch.object(admin_reset, "validate_schema")
+    @patch.object(admin_reset, "PostgresAuditWriter")
+    def test_enable_uses_installation_ids_and_transactional_audit(self, writer, schema):
+        self.connection.execute.return_value.fetchone.return_value = (self.user,)
+        admin_reset.enable_admin(self.connection, self.tenant, self.user)
+        schema.assert_called_once_with(self.connection)
+        self.connection.transaction.assert_called_once_with()
+        self.assertEqual(self.connection.execute.call_args.args[1], (self.tenant, self.user))
+        writer.return_value.append_in_transaction.assert_called_once_with(
+            self.connection, actor="local-root", source="local-cli",
+            action="admin.account.enable", target=str(self.user), result="success",
+        )
+
+    @patch.object(admin_reset, "validate_schema")
+    @patch.object(admin_reset, "PostgresAuditWriter")
+    def test_enable_missing_admin_fails_without_success_audit(self, writer, schema):
+        self.connection.execute.return_value.fetchone.return_value = None
+        with self.assertRaises(PermissionError):
+            admin_reset.enable_admin(self.connection, self.tenant, self.user)
+        writer.assert_not_called()

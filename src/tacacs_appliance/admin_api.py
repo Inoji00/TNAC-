@@ -133,6 +133,7 @@ class AdminApi:
         self._logs = logs
         self._alerts = alerts
         self._identities = identities
+        self._admin_write_limiter = SourceRateLimiter(5, 1 / 60, idle_seconds=600)
         self._device_write_limiter = SourceRateLimiter(5, 1 / 60, idle_seconds=600)
         self._password_limiter = SourceRateLimiter(3, 1 / 60, idle_seconds=600)
         self._login_limiter = SourceRateLimiter(5, 1 / 60, idle_seconds=600)
@@ -283,6 +284,12 @@ class AdminApi:
                             user_id, "devices.aaa.read"
                         )
                 return respond("200 OK", session)
+            if (
+                path == "/api/web-admins"
+                and self._identities is not None
+                and self.password_only
+            ):
+                return self._web_admins(environ, method, user_id, respond)
             if path == "/api/device-syslog/profiles":
                 return self._handle_syslog_profiles(environ, method, user_id, respond)
             if path == "/api/device-syslog":
@@ -414,6 +421,42 @@ class AdminApi:
         except Exception:
             # Never return exception text, DB diagnostics or bearer credentials.
             return respond("503 Service Unavailable", {"error": "service unavailable"})
+
+    def _web_admins(self, environ, method, user_id, respond):
+        from uuid import UUID
+        from .web_admins import WebAdmins
+
+        if not self._permissions(user_id, "users.manage"):
+            return respond("403 Forbidden", {"error": "permission denied"})
+        if environ.get("QUERY_STRING", ""):
+            return respond("400 Bad Request", {"error": "unexpected query"})
+        admins = WebAdmins(self._identities)
+        try:
+            actor = UUID(str(user_id))
+            if method == "GET":
+                return respond("200 OK", admins.members(actor))
+            if method != "POST":
+                return respond(
+                    "405 Method Not Allowed", {"error": "method not allowed"}
+                )
+            if not self._admin_write_limiter.allow(user_id):
+                return respond("429 Too Many Requests", {"error": "retry later"})
+            if environ.get("CONTENT_TYPE") != "application/json":
+                return respond("415 Unsupported Media Type", {"error": "JSON required"})
+            fields = _read_json(environ, 8192)
+            if not isinstance(fields, dict):
+                raise ValueError("invalid request")
+            if set(fields) == {"username", "password"}:
+                admins.create(actor, **fields)
+            elif set(fields) == {"subject", "operation"}:
+                admins.change(actor, **fields)
+            else:
+                raise ValueError("invalid request")
+            return respond("200 OK", {"status": "committed"})
+        except PermissionError:
+            return respond("403 Forbidden", {"error": "protected administrator"})
+        except (ValueError, TypeError, UnicodeError):
+            return respond("400 Bad Request", {"error": "invalid request"})
 
     def _handle_login(self, environ, respond):
         if environ.get("HTTP_ORIGIN") != self._origin:

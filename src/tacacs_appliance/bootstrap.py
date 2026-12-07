@@ -59,6 +59,10 @@ def bootstrap_tenant(
             "INSERT INTO users(id,tenant_id,username,password_hash) VALUES (%s,%s,%s,%s)",
             (user, tenant, username, password_hash),
         )
+        connection.execute(
+            "INSERT INTO web_administrators(tenant_id,user_id,installation) VALUES (%s,%s,true)",
+            (tenant, user),
+        )
         for permission in sorted(PERMISSIONS):
             connection.execute(
                 "INSERT INTO admin_grants(tenant_id,user_id,permission) VALUES (%s,%s,%s)",

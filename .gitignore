@@ -14,3 +14,4 @@ __pycache__/
 node_modules/
 artifacts/
 .test-tmp/
+.ruff_cache/
