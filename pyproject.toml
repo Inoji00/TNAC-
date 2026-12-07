@@ -15,5 +15,9 @@ test = []
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.ruff.lint]
+extend-select = ["S"]
+ignore = ["S104", "S108", "S110", "S310", "S603", "S607", "S608"]
+
 [tool.setuptools.package-data]
 tacacs_appliance = ["console/*.html", "console/*.css", "console/*.js", "console/login-tnac.svg"]

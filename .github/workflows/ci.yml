@@ -5,6 +5,8 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  schedule:
+    - cron: "0 2 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -51,6 +53,10 @@ jobs:
           ruff format --check src scripts
       - name: Install the checked-out package
         run: python -m pip install -e '.[test]'
+      - name: Audit Python dependencies for known CVEs
+        run: |
+          python -m pip install 'pip-audit==2.9.0'
+          pip-audit --strict --desc on
       - name: Python regression including Linux sockets
         run: |
           mkdir -p artifacts
