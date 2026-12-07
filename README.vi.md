@@ -1,4 +1,4 @@
-# TNAC+ v1.3.0
+# TNAC+ v1.3.1
 
 [English](README.md) · **Tiếng Việt**
 
