@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.3.1 — 07/12/2026
+
+- Giới hạn khóa hàng trong `WebAdmins.change()` về `FOR UPDATE OF u` để role hạn chế `tacacs_admin` chỉ khóa bảng `users` mà không cần quyền `UPDATE` trên `web_administrators`.
+- Bổ sung bản dịch tiếng Việt cho lỗi `protected administrator` trong `frontend/src/locales-vi.ts`.
+- Nâng cấp gói Alpine trong cả `Dockerfile` và `Dockerfile.postgres` để yêu cầu tối thiểu `busybox>=1.37.0-r31`, `libcrypto3>=3.5.10-r0` và `libssl3>=3.5.10-r0` (khắc phục `CVE-2026-140044`, `CVE-2026-107494` và `CVE-2026-124709`).
+
 ## v1.3.0 — 07/12/2026
 
 - Bổ sung quản lý nhiều tài khoản Web Administrators riêng biệt (`038_web_administrators.sql`) cho chế độ đăng nhập bằng mật khẩu qua `/api/web-admins` và trang `Quản trị viên`, tách biệt khỏi nhóm danh tính thiết bị.

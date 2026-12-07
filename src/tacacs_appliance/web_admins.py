@@ -94,7 +94,7 @@ class WebAdmins:
             row = conn.execute(
                 "SELECT w.installation,u.username FROM web_administrators w "
                 "JOIN users u ON (u.tenant_id,u.id)=(w.tenant_id,w.user_id) "
-                "WHERE w.tenant_id=%s AND w.user_id=%s FOR UPDATE",
+                "WHERE w.tenant_id=%s AND w.user_id=%s FOR UPDATE OF u",
                 (self.tenant, subject),
             ).fetchone()
             # A second signed-in administrator must perform every disable.

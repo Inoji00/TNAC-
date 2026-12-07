@@ -2,6 +2,12 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.3.1 — 2026-12-07
+
+- Scope `WebAdmins.change()` row locking to `FOR UPDATE OF u` so the restricted `tacacs_admin` role can lock `users` without requiring `UPDATE` privilege on `web_administrators`.
+- Add the missing Vietnamese translation for `protected administrator` in `frontend/src/locales-vi.ts`.
+- Upgrade Alpine packages in both `Dockerfile` and `Dockerfile.postgres` to require `busybox>=1.37.0-r31`, `libcrypto3>=3.5.10-r0`, and `libssl3>=3.5.10-r0` (remediating `CVE-2026-140044`, `CVE-2026-107494`, and `CVE-2026-124709`).
+
 ## v1.3.0 — 2026-12-07
 
 - Add dedicated Web Administrators (`038_web_administrators.sql`) for password-only deployments, managed through `/api/web-admins` and the `Administrators` console view while keeping device identity groups separate.

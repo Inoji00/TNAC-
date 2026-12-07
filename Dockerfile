@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir --prefix=/install --no-deps . \
 
 FROM ${PYTHON_IMAGE}
 RUN apk upgrade --no-cache \
-    && apk add --no-cache tzdata \
+    && apk add --no-cache tzdata 'busybox>=1.37.0-r31' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
     && addgroup -S -g 10001 tacacs \
     && adduser -S -D -u 10001 -G tacacs -h /home/tacacs tacacs \
     && mkdir -p /run/tnac-alerts /var/lib/tnac-syslog \
