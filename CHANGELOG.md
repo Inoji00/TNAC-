@@ -2,6 +2,10 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.4.1 — 2026-12-08
+
+- Pass `--skip-editable` to `pip-audit` in `.github/workflows/ci.yml` so strict dependency auditing skips the local editable `local-tacacs-appliance` package while auditing all third-party PyPI dependencies.
+
 ## v1.4.0 — 2026-12-08
 
 - Add **Device Access Groups** (`039_device_access_groups.sql`) allowing network devices to inherit a shared AES-256-GCM encrypted TACACS+ key and EXEC privilege mappings by group while retaining per-device overrides and default-deny IPv4 ACLs.

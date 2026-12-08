@@ -1,4 +1,4 @@
-# TNAC+ v1.4.0
+# TNAC+ v1.4.1
 
 **English** · [Tiếng Việt](README.vi.md)
 
@@ -9,7 +9,7 @@ TNAC+ gives network engineers a web console to manage device access, review admi
 **[Artex Pentest & Security Assurance](ARTEX-PENTEST.md)** · **[Security validation](SECURITY-VALIDATION.md)** · [CI results by commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Reproduce tests and image scans](TESTING.md)
 
 > [!TIP]
-> **Security & Artex Pentest Verified (`v1.4.0`):** Scanned with **Artex (Gitleaks + Semgrep + Trivy `0.76.2`)** and verified with **546/546** real PostgreSQL regression tests — **0 exploitable vulnerabilities**, **0 leaked secrets**, **0 Critical / 0 High CVEs** (`tnac-postgres`: 0 CVEs across all severities). See the dedicated report and security roadmap in **[ARTEX-PENTEST.md](ARTEX-PENTEST.md)**.
+> **Security & Artex Pentest Verified (`v1.4.1`):** Scanned with **Artex (Gitleaks + Semgrep + Trivy `0.76.2`)** and verified with **546/546** real PostgreSQL regression tests — **0 exploitable vulnerabilities**, **0 leaked secrets**, **0 Critical / 0 High CVEs** (`tnac-postgres`: 0 CVEs across all severities). See the dedicated report and security roadmap in **[ARTEX-PENTEST.md](ARTEX-PENTEST.md)**.
 
 > [!IMPORTANT]
 > **Cisco switch integration verified.** TNAC+ has been tested on a Cisco Catalyst 2960X in the lab for TACACS+ sign-in, EXEC authorization, session and command accounting, and receipt of operational Syslog. Compatibility depends on the switch model, OS, firmware and configuration.

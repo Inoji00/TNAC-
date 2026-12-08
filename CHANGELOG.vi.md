@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.4.1 — 08/12/2026
+
+- Bổ sung cờ `--skip-editable` cho `pip-audit` trong `.github/workflows/ci.yml` để bỏ qua gói local cài ở chế độ editable (`local-tacacs-appliance`) trong khi vẫn kiểm tra nghiêm ngặt mọi thư viện bên thứ ba từ PyPI.
+
 ## v1.4.0 — 08/12/2026
 
 - Bổ sung **Device Access Groups** (`039_device_access_groups.sql`) cho phép thiết bị mạng thừa hưởng khóa chia sẻ TACACS+ (mã hóa AES-256-GCM) và ánh xạ quyền EXEC chung theo nhóm, vẫn giữ quyền ghi đè riêng từng thiết bị và ACL IPv4 default-deny.

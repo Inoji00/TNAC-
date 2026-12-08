@@ -1,4 +1,4 @@
-# TNAC+ v1.4.0
+# TNAC+ v1.4.1
 
 [English](README.md) · **Tiếng Việt**
 
@@ -9,7 +9,7 @@ TNAC+ giúp kỹ sư mạng quản lý quyền truy cập thiết bị, theo dõ
 **[Báo cáo Pentest Artex & Bảo mật](ARTEX-PENTEST.vi.md)** · **[Kiểm chứng bảo mật](SECURITY-VALIDATION.vi.md)** · [Kết quả CI theo commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Chạy lại kiểm thử và quét image](TESTING.vi.md)
 
 > [!TIP]
-> **Đã kiểm chứng bảo mật & Pentest Artex (`v1.4.0`):** Quét bằng **Artex (Gitleaks + Semgrep + Trivy `0.76.2`)** và vượt qua **546/546** test PostgreSQL thật — **0 lỗ hổng khai thác**, **0 bí mật bị lộ**, **0 Critical / 0 High CVE** (`tnac-postgres`: 0 CVE ở mọi mức độ). Xem báo cáo chi tiết và lộ trình bảo mật tại **[ARTEX-PENTEST.vi.md](ARTEX-PENTEST.vi.md)**.
+> **Đã kiểm chứng bảo mật & Pentest Artex (`v1.4.1`):** Quét bằng **Artex (Gitleaks + Semgrep + Trivy `0.76.2`)** và vượt qua **546/546** test PostgreSQL thật — **0 lỗ hổng khai thác**, **0 bí mật bị lộ**, **0 Critical / 0 High CVE** (`tnac-postgres`: 0 CVE ở mọi mức độ). Xem báo cáo chi tiết và lộ trình bảo mật tại **[ARTEX-PENTEST.vi.md](ARTEX-PENTEST.vi.md)**.
 
 > [!IMPORTANT]
 > **Đã kiểm chứng trên switch Cisco.** TNAC+ đã được thử trên Cisco Catalyst 2960X trong lab với đăng nhập TACACS+, cấp quyền EXEC, ghi log phiên và lệnh, và thu Syslog vận hành. Khả năng tương thích phụ thuộc model, hệ điều hành, firmware và cấu hình switch.
