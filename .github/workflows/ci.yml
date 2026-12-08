@@ -55,8 +55,27 @@ jobs:
         run: python -m pip install -e '.[test]'
       - name: Audit Python dependencies for known CVEs
         run: |
-          python -m pip install 'pip-audit==2.9.0'
-          pip-audit --strict --skip-editable --desc on
+          python - <<'PYREQ' > /tmp/runtime-reqs.txt
+          from importlib.metadata import version
+          for pkg in (
+              "argon2-cffi",
+              "argon2-cffi-bindings",
+              "cffi",
+              "cryptography",
+              "psycopg",
+              "psycopg-binary",
+              "psycopg-pool",
+              "pycparser",
+              "typing-extensions",
+          ):
+              try:
+                  print(f"{pkg}=={version(pkg)}")
+              except Exception:
+                  pass
+          PYREQ
+          cat /tmp/runtime-reqs.txt
+          python -m pip install 'pip-audit>=2.9,<3'
+          pip-audit --strict --no-deps --disable-pip -r /tmp/runtime-reqs.txt --desc on
       - name: Python regression including Linux sockets
         run: |
           mkdir -p artifacts

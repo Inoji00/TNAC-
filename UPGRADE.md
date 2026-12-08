@@ -1,4 +1,4 @@
-# Upgrade to v1.4.1
+# Upgrade to v1.4.2
 
 **English** · [Tiếng Việt](UPGRADE.vi.md)
 
@@ -14,14 +14,14 @@ If PostgreSQL also needs a base-image update, update the `postgres` image refere
 
 - [Device Syslog deployment and rollback](DEVICE-SYSLOG.md)
 
-If Slack monitoring is installed, update the host worker after upgrading the Web Admin image. Run this from the verified v1.4.1 checkout.
+If Slack monitoring is installed, update the host worker after upgrading the Web Admin image. Run this from the verified v1.4.2 checkout.
 
 ```bash
 monitor=/usr/local/lib/tnac-monitoring
 sudo test -f "$monitor/slack_monitor.py"
-sudo cp -p "$monitor/slack_monitor.py" "$monitor/slack_monitor.py.v1.4.1-backup"
+sudo cp -p "$monitor/slack_monitor.py" "$monitor/slack_monitor.py.v1.4.2-backup"
 sudo install -m 0644 scripts/slack_monitor.py "$monitor/slack_monitor.py.new"
-sudo cp -p "$monitor/alert_storage.py" "$monitor/alert_storage.py.v1.4.1-backup"
+sudo cp -p "$monitor/alert_storage.py" "$monitor/alert_storage.py.v1.4.2-backup"
 sudo install -m 0644 src/tacacs_appliance/alert_storage.py "$monitor/alert_storage.py.new"
 sudo mv "$monitor/slack_monitor.py.new" "$monitor/slack_monitor.py"
 sudo mv "$monitor/alert_storage.py.new" "$monitor/alert_storage.py"

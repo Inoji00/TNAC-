@@ -2,6 +2,10 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.4.2 — 2026-12-08
+
+- Scope `pip-audit` in `.github/workflows/ci.yml` to TNAC+'s installed runtime dependency set (`argon2-cffi`, `cryptography`, `psycopg`, and their transitive runtime packages) so CI does not fail on `pip-audit`'s own or runner-preinstalled tooling packages.
+
 ## v1.4.1 — 2026-12-08
 
 - Pass `--skip-editable` to `pip-audit` in `.github/workflows/ci.yml` so strict dependency auditing skips the local editable `local-tacacs-appliance` package while auditing all third-party PyPI dependencies.

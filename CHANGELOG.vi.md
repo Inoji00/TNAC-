@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.4.2 — 08/12/2026
+
+- Giới hạn `pip-audit` trong `.github/workflows/ci.yml` chỉ quét đúng tập gói runtime của TNAC+ (`argon2-cffi`, `cryptography`, `psycopg` và các thư viện phụ thuộc trực tiếp), tránh báo lỗi giả do gói tooling của runner hoặc của chính `pip-audit`.
+
 ## v1.4.1 — 08/12/2026
 
 - Bổ sung cờ `--skip-editable` cho `pip-audit` trong `.github/workflows/ci.yml` để bỏ qua gói local cài ở chế độ editable (`local-tacacs-appliance`) trong khi vẫn kiểm tra nghiêm ngặt mọi thư viện bên thứ ba từ PyPI.
