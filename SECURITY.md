@@ -4,7 +4,7 @@
 
 [Responsible use and disclaimer](DISCLAIMER.md)
 
-> **[Artex Pentest & Security Assurance (v1.4.0)](ARTEX-PENTEST.md)** · **0 Exploitable Vulns** · **0 Leaked Secrets** · **0 Critical / 0 High CVEs** · **546/546 PostgreSQL Tests Passing**
+> **[ARTEX (`BaaRai/ARTEX`) Pentest & Security Assurance (v1.4.2)](ARTEX-PENTEST.md)** · **0 Exploitable Vulns** · **0 Leaked Secrets** · **0 Critical / 0 High CVEs** · **546/546 PostgreSQL Tests Passing**
 > **[Security validation](SECURITY-VALIDATION.md)** · 66 focused security tests · 512 CI regression tests · 0 Critical / 0 High
 
 ## Security controls
