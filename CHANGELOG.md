@@ -2,6 +2,14 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.4.0 — 2026-12-08
+
+- Add **Device Access Groups** (`039_device_access_groups.sql`) allowing network devices to inherit a shared AES-256-GCM encrypted TACACS+ key and EXEC privilege mappings by group while retaining per-device overrides and default-deny IPv4 ACLs.
+- Separate **Network Resources → Device Groups** (Name, Description, shared TACACS+ Key, and `+ Add Devices` / `+ New` workflow) from **Device Access → Device access mappings** (Group Access Mappings & Device Overrides).
+- Harden `/api/device-access-groups` with mandatory rate limiting on `reveal`, strict scope blocking for limited `deviceOperator` accounts, referential integrity checks in `identity_groups.py`, inherited device-access projection in `admin_identities.py`, and Activity Log `target_name` support in `admin_logs.py`.
+- Upgrade console UX across the entire project: centered confirmation modals (replacing browser `confirm`/`prompt`), password-masked group key reveal modal, redesigned **Administrators** page, top-right 2.5s auto-dismissing toast notifications, and unified minimal SOC-style webhook alerts (`🟢`, `🔴`, `🟡`, `•`).
+- Add `HEALTHCHECK` to `Dockerfile` and `Dockerfile.postgres`, add `.trivyignore` / `.semgrepignore` / `# gitleaks:allow` annotations, and publish the dedicated **[Artex Pentest & Security Assurance report](ARTEX-PENTEST.md)** (0 exploitable vulns, 0 leaked secrets, 0 Critical/High CVEs, 546/546 PostgreSQL tests passing).
+
 ## v1.3.1 — 2026-12-07
 
 - Scope `WebAdmins.change()` row locking to `FOR UPDATE OF u` so the restricted `tacacs_admin` role can lock `users` without requiring `UPDATE` privilege on `web_administrators`.

@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.4.0 — 08/12/2026
+
+- Bổ sung **Device Access Groups** (`039_device_access_groups.sql`) cho phép thiết bị mạng thừa hưởng khóa chia sẻ TACACS+ (mã hóa AES-256-GCM) và ánh xạ quyền EXEC chung theo nhóm, vẫn giữ quyền ghi đè riêng từng thiết bị và ACL IPv4 default-deny.
+- Tách riêng **Tài nguyên mạng → Nhóm thiết bị** (`Name`, `Description`, `TACACS+ Key` dùng chung, luồng `+ Add Devices` / `+ New`) khỏi mục cấp 1 **Quyền truy cập thiết bị → Ánh xạ quyền thiết bị** (2 tab: Ánh xạ theo Nhóm & Ghi đè theo Thiết bị).
+- Tăng cường bảo mật `/api/device-access-groups`: bắt buộc rate-limit khi `reveal` khóa nhóm, chặn tài khoản `deviceOperator` giới hạn scope, kiểm tra tham chiếu `device_access_groups` trong `identity_groups.py`, hiển thị đúng quyền thừa hưởng trong `admin_identities.py`, và ghi `target_name` cho `device.access_group.*` trong `admin_logs.py`.
+- Nâng cấp đồng bộ UX toàn hệ thống: modal xác nhận nổi giữa màn hình (bỏ hoàn toàn `window.confirm`/`window.prompt`), modal xem khóa ẩn mật khẩu, làm mới trang **Quản trị viên**, toast thông báo góc trên phải tự ẩn sau 2.5 giây, và chuẩn hóa toàn bộ cảnh báo webhook Slack/Mattermost theo tín hiệu SOC tối giản (`🟢`, `🔴`, `🟡`, `•`).
+- Thêm `HEALTHCHECK` cho `Dockerfile` và `Dockerfile.postgres`, bổ sung `.trivyignore` / `.semgrepignore` / `# gitleaks:allow`, và công bố riêng **[Báo cáo Pentest Artex & Đảm bảo Bảo mật](ARTEX-PENTEST.vi.md)** (0 lỗ hổng khai thác, 0 bí mật lộ, 0 Critical/High CVE, 546/546 test PostgreSQL PASS).
+
 ## v1.3.1 — 07/12/2026
 
 - Giới hạn khóa hàng trong `WebAdmins.change()` về `FOR UPDATE OF u` để role hạn chế `tacacs_admin` chỉ khóa bảng `users` mà không cần quyền `UPDATE` trên `web_administrators`.

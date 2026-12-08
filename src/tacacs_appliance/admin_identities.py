@@ -277,22 +277,32 @@ class AdminIdentities:
                     (self.tenant, cursor, cursor),
                 ).fetchall()
                 devices = connection.execute(
-                    "SELECT name,host(address),enabled,access_mappings FROM network_devices WHERE tenant_id=%s AND NOT deleted ORDER BY address",
+                    "SELECT d.name,host(d.address),d.enabled,d.access_mappings,g.access_mappings "
+                    "FROM network_devices d "
+                    "LEFT JOIN device_access_groups g ON g.tenant_id=d.tenant_id AND g.id=d.access_group_id "
+                    "WHERE d.tenant_id=%s AND NOT d.deleted ORDER BY d.address",
                     (self.tenant,),
                 ).fetchall()
                 policy = connection.execute(
                     "SELECT id,revision FROM policy_versions WHERE tenant_id=%s AND state='active'",
                     (self.tenant,),
                 ).fetchone()
-        from .device_access import assignment
+        from .device_access import resolve_assignment
 
         def access(row):
             items = []
-            for name, address, enabled, mappings in devices:
-                matched = [m for m in mappings if m.get("group") in row[5]]
+            for entry in devices:
+                name, address, enabled, mappings = entry[:4]
+                group_mappings = entry[4] if len(entry) > 4 else None
+                effective = (
+                    mappings
+                    if any(m.get("group") in row[5] for m in mappings)
+                    else (group_mappings or [])
+                )
+                matched = [m for m in effective if m.get("group") in row[5]]
                 if not matched:
                     continue
-                grant = assignment(set(row[5]), mappings)
+                grant = resolve_assignment(set(row[5]), mappings, group_mappings)
                 items.append(
                     dict(
                         device=name,

@@ -8,7 +8,7 @@ from .authorization import (
     Decision,
 )
 from .postgres_policy import decode_rules
-from .device_access import assignment, read_only_command
+from .device_access import read_only_command, resolve_assignment
 from .shell_profiles import CISCO_IOS, RUCKUS_FASTIRON, shell_reply
 
 
@@ -46,7 +46,11 @@ class PostgresAuthorizationService:
                 ).fetchall()
                 device = (
                     connection.execute(
-                        "SELECT enabled,access_mappings FROM network_devices WHERE tenant_id=%s AND address=%s",
+                        "SELECT d.enabled,d.access_mappings,g.access_mappings "
+                        "FROM network_devices d "
+                        "LEFT JOIN device_access_groups g "
+                        "ON g.tenant_id=d.tenant_id AND g.id=d.access_group_id "
+                        "WHERE d.tenant_id=%s AND d.address=%s",
                         (self._tenant, device_id),
                     ).fetchone()
                     if _ipv4(device_id)
@@ -56,7 +60,13 @@ class PostgresAuthorizationService:
         if device is not None:
             if device_id in self._fastiron_devices:
                 return ()
-            grant = assignment(groups, device[1]) if device[0] else None
+            grant = (
+                resolve_assignment(
+                    groups, device[1], device[2] if len(device) > 2 else None
+                )
+                if device[0]
+                else None
+            )
             return shell_reply(CISCO_IOS, grant[0]) if grant else ()
         levels = {
             (grant.profile, grant.privilege)
@@ -108,14 +118,24 @@ class PostgresAuthorizationService:
                 groups = frozenset(row[0] for row in rows if row[0] is not None)
                 device = (
                     connection.execute(
-                        "SELECT enabled,access_mappings FROM network_devices WHERE tenant_id=%s AND address=%s",
+                        "SELECT d.enabled,d.access_mappings,g.access_mappings "
+                        "FROM network_devices d "
+                        "LEFT JOIN device_access_groups g "
+                        "ON g.tenant_id=d.tenant_id AND g.id=d.access_group_id "
+                        "WHERE d.tenant_id=%s AND d.address=%s",
                         (self._tenant, device_id),
                     ).fetchone()
                     if _ipv4(device_id)
                     else None
                 )
                 if device is not None:
-                    grant = assignment(groups, device[1]) if device[0] else None
+                    grant = (
+                        resolve_assignment(
+                            groups, device[1], device[2] if len(device) > 2 else None
+                        )
+                        if device[0]
+                        else None
+                    )
                     if grant is None or (
                         grant[1] == "read_only" and not read_only_command(command)
                     ):

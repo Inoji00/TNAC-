@@ -17,5 +17,6 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
 VOLUME ["/var/lib/postgresql/data"]
 EXPOSE 5432
 STOPSIGNAL SIGINT
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=5 CMD ["sh", "-c", "pg_isready -U \"${POSTGRES_USER:-postgres}\" -d \"${POSTGRES_DB:-postgres}\""]
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["postgres"]

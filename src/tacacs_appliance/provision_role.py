@@ -93,6 +93,11 @@ def _provision_role(
             )
         )
         connection.execute(
+            sql.SQL("GRANT SELECT ON {}.device_access_groups TO {}").format(
+                namespace, target
+            )
+        )
+        connection.execute(
             sql.SQL("GRANT SELECT ON {}.policy_retirements TO {}").format(
                 namespace, target
             )
@@ -158,6 +163,11 @@ def _provision_role(
             connection.execute(
                 sql.SQL(
                     "GRANT SELECT, INSERT, UPDATE, DELETE ON {}.network_device_groups TO {}"
+                ).format(namespace, target)
+            )
+            connection.execute(
+                sql.SQL(
+                    "GRANT SELECT, INSERT, UPDATE, DELETE ON {}.device_access_groups TO {}"
                 ).format(namespace, target)
             )
             connection.execute(

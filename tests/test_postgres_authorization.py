@@ -21,7 +21,7 @@ class AuthorizationSnapshotTests(unittest.TestCase):
         rules=[dict(rule_id='show',groups=[],device_ids=[],command_prefix='show',decision='allow'),dict(rule_id='config',groups=[],device_ids=[],command_prefix='configure',decision='allow')]
         def query(statement,*args):
             result=MagicMock()
-            if 'SELECT enabled,access_mappings' in statement:result.fetchone.return_value=(True,mappings)
+            if 'd.enabled,d.access_mappings' in statement:result.fetchone.return_value=(True,mappings,None)
             elif 'SELECT id,rules' in statement:result.fetchone.return_value=('version',rules)
             else:result.fetchall.return_value=[('readers',)]
             return result

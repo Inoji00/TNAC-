@@ -34,9 +34,9 @@ class SlackActivityProjectionTests(unittest.TestCase):
         denied = row(result='fail')
         self.assertIsNone(project(denied, {}, ['successful_logins'])['text'])
         self.assertEqual(project(denied, {}, ['aaa_activity'])['text'],
-                         '❌ Switch Login Failed · User: example-user · Source: 192.0.2.20 · Switch: 192.0.2.10')
+                         '🔴 Switch Login Failed · User: example-user · Source: 192.0.2.20 · Switch: 192.0.2.10')
         web = row(source='admin-web', action='web.login', result='success', context={}, actor_name='admin')
-        self.assertEqual(project(web, {}, ['web_activity'])['text'], '✅ Web Login Success · User: admin')
+        self.assertEqual(project(web, {}, ['web_activity'])['text'], '🟢 Web Login Success · User: admin')
 
     def test_commands_use_exact_accounting_record_and_redaction(self):
         identifier = str(UUID(int=1))
@@ -128,7 +128,7 @@ class SlackActivityCursorTests(unittest.TestCase):
         event = project(row(sequence=6), {}, ['successful_logins'])
         self.cycle(1060, [event], 6)
         self.assertEqual(self.sender.call_args.args[1],
-                         '✅ Switch Login Success · User: example-user · Source: 192.0.2.20 · Switch: 192.0.2.10')
+                         '🟢 Switch Login Success · User: example-user · Source: 192.0.2.20 · Switch: 192.0.2.10')
 
     def test_aaa_rate_limit_is_per_device_and_category_and_expires(self):
         self.cycle(1000, [], 5)
@@ -160,7 +160,7 @@ class SlackActivityCursorTests(unittest.TestCase):
                     records, ['aaa_activity']),
         ]
         self.cycle(1003, events, 9)
-        self.assertEqual(self.sender.call_args.args[1], '🧪 Webhook Test · Requested by an administrator')
+        self.assertEqual(self.sender.call_args.args[1], '• Webhook Test · Requested by an administrator')
         self.cycle(1006, [], 9)
         self.assertEqual(self.sender.call_args.args[1], events[0]['text'])
         self.cycle(1009, [], 9)

@@ -16,8 +16,9 @@ class IdentityGroups:
             (self.tenant, identifier),
         ).fetchone()[0]
         devices = connection.execute(
-            "SELECT count(*) FROM network_devices d WHERE tenant_id=%s AND NOT deleted AND EXISTS(SELECT 1 FROM jsonb_array_elements(d.access_mappings) m WHERE m->>'group'=%s)",
-            (self.tenant, name),
+            "SELECT (SELECT count(*) FROM network_devices d WHERE tenant_id=%s AND NOT deleted AND EXISTS(SELECT 1 FROM jsonb_array_elements(d.access_mappings) m WHERE m->>'group'=%s))"
+            " + (SELECT count(*) FROM device_access_groups g WHERE tenant_id=%s AND EXISTS(SELECT 1 FROM jsonb_array_elements(g.access_mappings) m WHERE m->>'group'=%s))",
+            (self.tenant, name, self.tenant, name),
         ).fetchone()[0]
         policies = connection.execute(
             "SELECT count(*) FROM policy_versions p WHERE tenant_id=%s AND EXISTS(SELECT 1 FROM jsonb_array_elements(p.rules) r WHERE (r->'groups') ? %s)",

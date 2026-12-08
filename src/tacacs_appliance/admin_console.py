@@ -1,6 +1,8 @@
 """Offline administration console assets, served only from an explicit allow-list."""
 
-from importlib.resources import files
+from importlib.resources import (
+    files,
+)  # nosemgrep: python.lang.compatibility.python37.python37-compatibility-importlib2
 import hashlib
 
 
@@ -16,6 +18,7 @@ class AdminConsole:
                 "connection-guide.js",
                 "device-syslog.js",
                 "web-admins.js",
+                "device-access-mappings.js",
             )
         }
 
@@ -26,6 +29,10 @@ class AdminConsole:
             "/console.css": ("console.css", "text/css; charset=utf-8"),
             "/console.js": ("console.js", "text/javascript; charset=utf-8"),
             "/web-admins.js": ("web-admins.js", "text/javascript; charset=utf-8"),
+            "/device-access-mappings.js": (
+                "device-access-mappings.js",
+                "text/javascript; charset=utf-8",
+            ),
             "/device-syslog.js": ("device-syslog.js", "text/javascript; charset=utf-8"),
             "/connection-guide.js": (
                 "connection-guide.js",

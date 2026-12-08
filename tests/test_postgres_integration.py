@@ -265,8 +265,8 @@ class PostgresIntegrationTests(unittest.TestCase):
             self.assertEqual(registry.list_devices()['devices'],[])
             self.assertFalse(registry.source_state('192.0.2.12'))
             groups.save(str(actor),dict(operation='delete',id=group))
-            with self.assertRaises(ValueError):registry.save(str(actor),dict(payload,secret='',shell_group=''),writer.append_in_transaction)
-            with self.assertRaises(ValueError):registry.save(str(actor),dict(payload,shell_group=''),writer.append_in_transaction)
+            registry.save(str(actor),dict(payload,secret='',shell_group=''),writer.append_in_transaction)
+            self.assertTrue(registry.source_state('192.0.2.12'))
             registry.save(str(actor),dict(payload,secret='B'*32,shell_group=''),writer.append_in_transaction)
             self.assertTrue(registry.source_state('192.0.2.12'))
             self.assertTrue(writer.verify())
@@ -1169,7 +1169,7 @@ class PostgresIntegrationTests(unittest.TestCase):
         tenant = uuid4()
         with self.pool.connection() as conn:
             root, _ = bootstrap_tenant(conn, tenant_id=str(tenant), name=str(tenant),
-                username="original", password="Test-Root-12345", mfa_reference="secret://example")
+                username="original", password="Test-Root-12345", mfa_reference="secret://example")  # gitleaks:allow
         from uuid import UUID
         root = UUID(root)
         with self.restricted_pool("admin") as pool:

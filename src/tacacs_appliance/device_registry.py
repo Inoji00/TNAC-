@@ -53,7 +53,11 @@ class DeviceRegistry(DeviceSecretProvider):
     def resolve(self, address):
         with self.pool.connection() as connection:
             row = connection.execute(
-                "SELECT enabled,secret_cipher FROM network_devices WHERE tenant_id=%s AND address=%s",
+                "SELECT d.enabled,d.secret_cipher,d.access_group_id,g.secret_cipher "
+                "FROM network_devices d "
+                "LEFT JOIN device_access_groups g "
+                "ON g.tenant_id=d.tenant_id AND g.id=d.access_group_id "
+                "WHERE d.tenant_id=%s AND d.address=%s",
                 (self.tenant, address),
             ).fetchone()
         if row is None and self.fallback is not None:
@@ -61,8 +65,16 @@ class DeviceRegistry(DeviceSecretProvider):
         if row is None or not row[0]:
             raise SecretNotFoundError("device secret unavailable")
         try:
-            value = bytes(row[1])
-            return self.cipher.decrypt(value[:12], value[12:], self._aad(address))
+            if row[1] is not None:
+                value = bytes(row[1])
+                return self.cipher.decrypt(value[:12], value[12:], self._aad(address))
+            if len(row) >= 4 and row[2] is not None and row[3] is not None:
+                value = bytes(row[3])
+                aad = f"{self.tenant}:group:{row[2]}".encode("ascii")
+                return self.cipher.decrypt(value[:12], value[12:], aad)
+            raise SecretNotFoundError("device secret unavailable")
+        except SecretNotFoundError:
+            raise
         except Exception:
             raise SecretNotFoundError("device secret unavailable") from None
 
@@ -80,7 +92,7 @@ class DeviceRegistry(DeviceSecretProvider):
                 "SELECT secret_cipher,location_id,device_type_id FROM network_devices WHERE tenant_id=%s AND address=%s AND NOT deleted",
                 (self.tenant, address),
             ).fetchone()
-            if row is None:
+            if row is None or row[0] is None:
                 if scope is not None:
                     raise PermissionError("permission denied")
                 raise ValueError("device secret unavailable")
@@ -168,7 +180,7 @@ class DeviceRegistry(DeviceSecretProvider):
             rows = connection.execute(
                 "SELECT host(address),name,enabled,shell_group,privilege,updated_at,revision,"
                 "(SELECT o.revision FROM device_runtime_observations o WHERE o.tenant_id=network_devices.tenant_id AND o.address=network_devices.address),"
-                "(SELECT o.observed_at FROM device_runtime_observations o WHERE o.tenant_id=network_devices.tenant_id AND o.address=network_devices.address),description,location_id,device_type_id,access_mappings FROM network_devices WHERE "
+                "(SELECT o.observed_at FROM device_runtime_observations o WHERE o.tenant_id=network_devices.tenant_id AND o.address=network_devices.address),description,location_id,device_type_id,access_mappings,access_group_id,secret_cipher IS NOT NULL FROM network_devices WHERE "
                 + " AND ".join(clauses)
                 + " ORDER BY address LIMIT %s",
                 tuple(values + [limit + 1]),
@@ -189,6 +201,8 @@ class DeviceRegistry(DeviceSecretProvider):
                 location_id=str(r[10]) if r[10] else None,
                 device_type_id=str(r[11]) if r[11] else None,
                 access_mappings=r[12],
+                access_group_id=str(r[13]) if len(r) > 13 and r[13] else None,
+                has_own_secret=bool(r[14]) if len(r) > 14 else True,
             )
             for r in rows[:limit]
         ]
@@ -217,6 +231,7 @@ class DeviceRegistry(DeviceSecretProvider):
                 "location_id",
                 "device_type_id",
                 "access_mappings",
+                "access_group_id",
                 "operation",
             }
         ):
@@ -230,7 +245,7 @@ class DeviceRegistry(DeviceSecretProvider):
 
         if "description" in payload:
             description(payload["description"])
-        for field in ("location_id", "device_type_id"):
+        for field in ("location_id", "device_type_id", "access_group_id"):
             if field in payload and payload[field] is not None:
                 identifier(payload[field])
         address = source_ipv4(payload["address"])
@@ -338,10 +353,20 @@ class DeviceRegistry(DeviceSecretProvider):
                     ).fetchone()[0]
                     if count >= 4096:
                         raise ValueError("device limit reached")
-                if not secret and previous is None:
-                    raise ValueError("new device requires secret")
-                if previous and previous[5] and not secret:
-                    raise ValueError("restoring device requires a new secret")
+                access_group = (
+                    UUID(payload["access_group_id"])
+                    if payload.get("access_group_id") is not None
+                    else None
+                )
+                if (
+                    access_group is not None
+                    and connection.execute(
+                        "SELECT 1 FROM device_access_groups WHERE tenant_id=%s AND id=%s",
+                        (self.tenant, access_group),
+                    ).fetchone()
+                    is None
+                ):
+                    raise ValueError("access group does not exist")
                 if (
                     group
                     and connection.execute(
@@ -373,36 +398,72 @@ class DeviceRegistry(DeviceSecretProvider):
                     if (
                         previous
                         and previous[5]
+                        and previous[1] is not None
                         and hmac.compare_digest(fingerprint, bytes(previous[1]))
                     ):
                         raise ValueError("restoring device requires a different secret")
                 else:
-                    encrypted, fingerprint = bytes(previous[0]), bytes(previous[1])
-                if connection.execute(
-                    "SELECT 1 FROM network_devices WHERE tenant_id=%s AND address<>%s AND secret_fingerprint=%s",
-                    (self.tenant, address, fingerprint),
-                ).fetchone():
+                    encrypted = (
+                        bytes(previous[0])
+                        if previous and not previous[5] and previous[0] is not None
+                        else None
+                    )
+                    fingerprint = (
+                        bytes(previous[1])
+                        if previous and not previous[5] and previous[1] is not None
+                        else None
+                    )
+                if (
+                    fingerprint is not None
+                    and connection.execute(
+                        "SELECT 1 FROM network_devices WHERE tenant_id=%s AND address<>%s AND secret_fingerprint=%s",
+                        (self.tenant, address, fingerprint),
+                    ).fetchone()
+                ):
                     raise ValueError("unique per-device secret required")
-                connection.execute(
-                    "INSERT INTO network_devices(tenant_id,address,name,enabled,secret_cipher,secret_fingerprint,shell_group,privilege,description,location_id,device_type_id,access_mappings) "
-                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (tenant_id,address) DO UPDATE SET "
-                    "name=EXCLUDED.name,enabled=EXCLUDED.enabled,secret_cipher=EXCLUDED.secret_cipher,secret_fingerprint=EXCLUDED.secret_fingerprint,shell_group=EXCLUDED.shell_group,"
-                    "privilege=EXCLUDED.privilege,description=EXCLUDED.description,location_id=EXCLUDED.location_id,device_type_id=EXCLUDED.device_type_id,access_mappings=EXCLUDED.access_mappings,deleted=false,updated_at=now(),revision=network_devices.revision+1",
-                    (
-                        self.tenant,
-                        address,
-                        name,
-                        enabled,
-                        encrypted,
-                        fingerprint,
-                        group,
-                        level,
-                        text,
-                        location,
-                        device_type,
-                        Jsonb(mappings),
-                    ),
-                )
+                if "access_group_id" in payload:
+                    connection.execute(
+                        "INSERT INTO network_devices(tenant_id,address,name,enabled,secret_cipher,secret_fingerprint,shell_group,privilege,description,location_id,device_type_id,access_mappings,access_group_id) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (tenant_id,address) DO UPDATE SET "
+                        "name=EXCLUDED.name,enabled=EXCLUDED.enabled,secret_cipher=EXCLUDED.secret_cipher,secret_fingerprint=EXCLUDED.secret_fingerprint,shell_group=EXCLUDED.shell_group,"
+                        "privilege=EXCLUDED.privilege,description=EXCLUDED.description,location_id=EXCLUDED.location_id,device_type_id=EXCLUDED.device_type_id,access_mappings=EXCLUDED.access_mappings,access_group_id=EXCLUDED.access_group_id,deleted=false,updated_at=now(),revision=network_devices.revision+1",
+                        (
+                            self.tenant,
+                            address,
+                            name,
+                            enabled,
+                            encrypted,
+                            fingerprint,
+                            group,
+                            level,
+                            text,
+                            location,
+                            device_type,
+                            Jsonb(mappings),
+                            access_group,
+                        ),
+                    )
+                else:
+                    connection.execute(
+                        "INSERT INTO network_devices(tenant_id,address,name,enabled,secret_cipher,secret_fingerprint,shell_group,privilege,description,location_id,device_type_id,access_mappings) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (tenant_id,address) DO UPDATE SET "
+                        "name=EXCLUDED.name,enabled=EXCLUDED.enabled,secret_cipher=EXCLUDED.secret_cipher,secret_fingerprint=EXCLUDED.secret_fingerprint,shell_group=EXCLUDED.shell_group,"
+                        "privilege=EXCLUDED.privilege,description=EXCLUDED.description,location_id=EXCLUDED.location_id,device_type_id=EXCLUDED.device_type_id,access_mappings=EXCLUDED.access_mappings,deleted=false,updated_at=now(),revision=network_devices.revision+1",
+                        (
+                            self.tenant,
+                            address,
+                            name,
+                            enabled,
+                            encrypted,
+                            fingerprint,
+                            group,
+                            level,
+                            text,
+                            location,
+                            device_type,
+                            Jsonb(mappings),
+                        ),
+                    )
                 details = {"target_name": name}
                 if exists:
                     fields = {
@@ -419,8 +480,9 @@ class DeviceRegistry(DeviceSecretProvider):
                     details["changed_fields"] = [
                         key for key, (old, new) in fields.items() if old != new
                     ]
-                    if secret and not hmac.compare_digest(
-                        bytes(previous[1]), fingerprint
+                    if secret and (
+                        previous[1] is None
+                        or not hmac.compare_digest(bytes(previous[1]), fingerprint)
                     ):
                         details["changed_fields"].append("shared_secret")
                 audit(
@@ -453,9 +515,10 @@ class DeviceRegistry(DeviceSecretProvider):
                     require_device_scope(scope, row[2], row[3])
                 if row is None or row[0] or row[1]:
                     raise ValueError("disable an existing device before removal")
-                # Keep a negative registration so a legacy startup client cannot reappear.
+                # Keep a negative registration so a legacy startup client cannot reappear,
+                # while wiping all sensitive and configuration data for clean recreation.
                 connection.execute(
-                    "UPDATE network_devices SET deleted=true,enabled=false,location_id=NULL,device_type_id=NULL,shell_group='',privilege=1,access_mappings='[]'::jsonb,revision=revision+1,updated_at=now() WHERE tenant_id=%s AND address=%s",
+                    "UPDATE network_devices SET deleted=true,enabled=false,secret_cipher=NULL,secret_fingerprint=NULL,access_group_id=NULL,description='',location_id=NULL,device_type_id=NULL,shell_group='',privilege=1,access_mappings='[]'::jsonb,revision=revision+1,updated_at=now() WHERE tenant_id=%s AND address=%s",
                     (self.tenant, address),
                 )
                 audit(

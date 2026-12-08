@@ -21,7 +21,7 @@ EXPECTED_MIGRATIONS = {
     "018_accounting_query_indexes.sql": "92ba54074c9cd700a6a2c282d298edec3408c3dbb169ceac73a61a608d712b62",
     "019_device_runtime_observations.sql": "340cf10e206e48fd8ae5d8873c9b11243643010329aca89f505f8db0538a7e28",
     "020_network_device_groups.sql": "dbe19d810a764a44f50e899b3dc0fabd80692e6f0913747b92a70d3d737d4c4c",
-    "021_device_access_mappings.sql": "535875968e57fad95a949b3a2080f27888c9307b4dc6a6d8f7b5c112eb81bf5e",
+    "021_device_access_mappings.sql": "535875968e57fad95a949b3a2080f27888c9307b4dc6a6d8f7b5c112eb81bf5e",  # gitleaks:allow
     "022_policy_retirements.sql": "15794e94594449cc2ae42562d69b15c7b6b9bd37359087513078e9c92fb7332a",
     "023_device_removal.sql": "1c00855a3946ae978384aa1ec8d93b2b388c828d302726e9029ef915babb0529",
     "024_identity_removal.sql": "c824cff1faca690949cf65e7eccf7fc876401a8e87f9db2dff6e523db3646826",
@@ -33,12 +33,13 @@ EXPECTED_MIGRATIONS = {
     "030_global_identity_grant.sql": "f9cec2b289df58b35ba322675daadceefcb43ea209faa5f161f9bad8e40bdfeb",
     "031_global_policy_read.sql": "f4411bcf2132f1ec798364dac947eb087922abd12ff8dd7fd6043a5e304b1203",
     "032_policy_actor_tenants.sql": "73c2c7c0c2e18ef1b4387e9cc1164ae4ae1839977b3f319f68488afc202e80af",
-    "033_device_console_access.sql": "1a0539b736c83ff0c96baa9e17002daa7bbcd41eb0efbf5a6f2fbb446a15ca5b",
+    "033_device_console_access.sql": "1a0539b736c83ff0c96baa9e17002daa7bbcd41eb0efbf5a6f2fbb446a15ca5b",  # gitleaks:allow
     "034_device_console_scopes.sql": "f24810597b5f316be614a942a3367326c2190d603bfd3b912a45d2ac95ecdef9",
     "035_device_creation_addresses.sql": "d93888ec2b36835e0bda1c5e767fb7194e1f230de8cd9f127805c3d9a7ecafcc",
     "036_release_deleted_usernames.sql": "5ed36ca5ea4648f0f2b46a91b7df5e59456c632e7dd737be4ad1c3987197abbd",
     "037_scoped_aaa_logs.sql": "2dc93a34e5ae081f8d2c9acba6685249f65069c981e45d2a72cf965a75f18404",
     "038_web_administrators.sql": "21d5939db31c8fecb2c449cf76a3db7f80b74242a5995daa484684a6b8e507b3",
+    "039_device_access_groups.sql": "4bce1115520defb4525bebd4e124abe5efb4af7bf201f7edd42c5451da48c4b5",
 }
 
 

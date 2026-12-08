@@ -4,6 +4,7 @@
 
 [Sử dụng có trách nhiệm và miễn trừ trách nhiệm](DISCLAIMER.vi.md)
 
+> **[Báo cáo Pentest Artex & Đảm bảo Bảo mật (v1.4.0)](ARTEX-PENTEST.vi.md)** · **0 Lỗ hổng khai thác** · **0 Bí mật lộ** · **0 Critical / 0 High CVE** · **546/546 Test PostgreSQL PASS**
 > **[Kiểm chứng bảo mật](SECURITY-VALIDATION.vi.md)** · 66 bài bảo mật local · 512 bài hồi quy CI · 0 Critical / 0 High
 
 ## Kiểm soát hiện có

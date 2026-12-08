@@ -30,7 +30,10 @@ IDENTITY_TARGET = f"""((a.source='admin-identities' AND a.action IN
 ADMIN_TARGET = f"""(({IDENTITY_TARGET})
     OR (a.source='admin-identities' AND a.action IN ('identity-group.create','identity-group.rename','identity-group.delete'))
     OR (a.source='admin-device-groups' AND a.action IN ('device-group.create','device-group.update','device-group.delete'))
-    OR (a.source='admin-devices' AND a.action IN ('device.create','device.update','device.delete')))"""
+    OR (a.source='admin-devices' AND a.action IN (
+        'device.create','device.update','device.delete',
+        'device.access_group.create','device.access_group.update','device.access_group.delete',
+        'device.access_group.assign','device.access_group.unassign','device.access_group.secret.reveal')))"""
 AAA_TARGET = "a.source='tacacs' AND a.action IN ('aaa.authentication','aaa.authorization','aaa.accounting')"
 TARGET_NAME_SQL = f"""CASE WHEN ({ADMIN_TARGET} OR ({AAA_TARGET})) THEN COALESCE(
     CASE WHEN jsonb_typeof(a.security_context->'target_name')='string'

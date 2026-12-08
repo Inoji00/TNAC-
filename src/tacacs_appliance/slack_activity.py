@@ -19,7 +19,7 @@ def label(value, limit=100):
 
 
 def login_line(kind, result, user, context, target=None):
-    icon = "✅" if result == "Success" else "❌"
+    icon = "🟢" if result == "Success" else "🔴"
     fields = [f"{icon} {kind} Login {result}", "User: " + label(user, 253)]
     if remote := audit_ip(context.get("remote_address")):
         fields.append("Source: " + remote)
@@ -29,9 +29,9 @@ def login_line(kind, result, user, context, target=None):
 
 
 ACCOUNTING_LABELS = {
-    "accounting.start": "▶️ Session Started",
-    "accounting.stop": "🚪 Session Ended",
-    "accounting.watchdog": "🔄 Session Updated",
+    "accounting.start": "• Session Started",
+    "accounting.stop": "• Session Ended",
+    "accounting.watchdog": "• Session Updated",
 }
 
 
@@ -72,11 +72,11 @@ def project(row, records, events):
                         if details.get("redacted")
                         else details.get("command") or "Command unavailable"
                     )
-                    text = f"⌨️ Command Recorded · User: {label(username, 253)} · Switch: {label(device)} · {label(command, 2048)}"
+                    text = f"• Command Recorded · User: {label(username, 253)} · Switch: {label(device)} · {label(command, 2048)}"
             elif "aaa_activity" in events:
                 text = f"{ACCOUNTING_LABELS[action]} · User: {label(username)} · Switch: {label(device)}"
         elif "aaa_activity" in events:
-            text = f"🧾 Accounting {action.split('.')[1].title()} · Switch: {label(target)} · Details unavailable"
+            text = f"• Accounting {action.split('.')[1].title()} · Switch: {label(target)} · Details unavailable"
     elif source == "tacacs":
         if (
             "aaa_activity" in events
@@ -101,7 +101,7 @@ def project(row, records, events):
                 outcome = {"allow": "Allowed", "deny": "Denied"}.get(
                     result, label(result).title()
                 )
-                icon = {"allow": "🛡️", "deny": "⛔"}.get(result, "🔐")
+                icon = {"allow": "•", "deny": "🔴"}.get(result, "•")
                 text = f"{icon} {name} {outcome} · User: {label(user)} · Switch: {label(target)}"
                 if remote := audit_ip(context.get("remote_address")):
                     text += " · Source: " + remote
@@ -112,9 +112,9 @@ def project(row, records, events):
                 "Web", "Success" if result == "success" else "Failed", user, context
             )
         elif action == "web.logout":
-            text = f"🚪 Web Logout · User: {label(user)}"
+            text = f"• Web Logout · User: {label(user)}"
         else:
-            text = f"🌐 Web Activity · {label(action)} · {label(result).title()} · User: {label(user)}"
+            text = f"• Web Activity · {label(action)} · {label(result).title()} · User: {label(user)}"
     event = {
         "sequence": sequence,
         "text": text,

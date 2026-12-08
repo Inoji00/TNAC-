@@ -348,6 +348,7 @@ class AdminApi:
                 "/api/devices/delete",
                 "/api/devices/secret",
                 "/api/device-groups",
+                "/api/device-access-groups",
             ) and method in ("GET", "POST"):
                 return self._handle_devices(environ, method, path, user_id, respond)
             if (
@@ -712,6 +713,18 @@ class AdminApi:
                     )
                 except PermissionError:
                     return respond("403 Forbidden", {"error": "permission denied"})
+            if path == "/api/device-access-groups":
+                if environ.get("QUERY_STRING", ""):
+                    return respond("400 Bad Request", {"error": "invalid device query"})
+                from .device_access_groups import DeviceAccessGroups
+
+                try:
+                    return respond(
+                        "200 OK",
+                        DeviceAccessGroups(self._devices).list(actor=user_id),
+                    )
+                except PermissionError:
+                    return respond("403 Forbidden", {"error": "permission denied"})
             from urllib.parse import parse_qs
 
             try:
@@ -794,6 +807,22 @@ class AdminApi:
                 return respond(
                     "200 OK",
                     DeviceGroups(self._devices.pool, self._devices.tenant).save(
+                        user_id, payload, self._device_audit
+                    ),
+                )
+            if path == "/api/device-access-groups":
+                if (
+                    isinstance(payload, dict)
+                    and payload.get("operation") == "reveal"
+                    and not limited
+                    and not self._device_write_limiter.allow(user_id)
+                ):
+                    return respond("429 Too Many Requests", {"error": "retry later"})
+                from .device_access_groups import DeviceAccessGroups
+
+                return respond(
+                    "200 OK",
+                    DeviceAccessGroups(self._devices).save(
                         user_id, payload, self._device_audit
                     ),
                 )

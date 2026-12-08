@@ -1,0 +1,5 @@
+# Official postgres:16-alpine3.23 entrypoint starts as root only to initialize
+# data directory ownership and immediately drops privileges to postgres (UID 70)
+# via su-exec. Runtime Compose enforces cap_drop: [ALL] and no-new-privileges.
+AVD-DS-0002
+DS002

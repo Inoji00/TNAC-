@@ -42,6 +42,23 @@ def assignment(groups, mappings):
     return next(iter(matches)) if len(matches) == 1 else None
 
 
+def resolve_assignment(groups, device_mappings, group_mappings=None):
+    try:
+        validate_mappings(device_mappings)
+    except (ValueError, TypeError):
+        return None
+    device_matches = {
+        (row["privilege"], row["mode"])
+        for row in device_mappings
+        if row["group"] in groups
+    }
+    if device_matches:
+        return next(iter(device_matches)) if len(device_matches) == 1 else None
+    if not group_mappings:
+        return None
+    return assignment(groups, group_mappings)
+
+
 def read_only_command(command):
     try:
         parsed = normalize(command)

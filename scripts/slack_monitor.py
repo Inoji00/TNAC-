@@ -128,7 +128,7 @@ def evaluate(config, state, snapshot, facts, now, *, activity_only=False):
     if config.get("test_id") and state.get("test_id") != config["test_id"]:
         if enqueue(
             "test:" + config["test_id"],
-            "🧪 Webhook Test · Requested by an administrator",
+            "• Webhook Test · Requested by an administrator",
         ):
             state["test_id"] = config["test_id"]
     if not config.get("enabled"):
@@ -151,7 +151,7 @@ def evaluate(config, state, snapshot, facts, now, *, activity_only=False):
                         for key, value in locked.items()
                         if key not in previous
                     },
-                    "🔒 Account Locked · ",
+                    "🔴 Account Locked · ",
                 ),
                 (
                     "unlocked",
@@ -160,7 +160,7 @@ def evaluate(config, state, snapshot, facts, now, *, activity_only=False):
                         for key, value in previous.items()
                         if key not in locked
                     },
-                    "🔓 Account No Longer Locked · ",
+                    "🟢 Account No Longer Locked · ",
                 ),
             ):
                 if changed:
@@ -292,10 +292,7 @@ def evaluate(config, state, snapshot, facts, now, *, activity_only=False):
                 kind = "REMINDER" if condition["active"] else "WARNING"
                 if enqueue(
                     key + ":open",
-                    ("🔔 " if kind == "REMINDER" else "⚠️ ")
-                    + kind.title()
-                    + " · "
-                    + detail,
+                    "🟡 " + kind.title() + " · " + detail,
                 ):
                     condition.update(active=True, last_queued=now)
         else:

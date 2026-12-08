@@ -74,6 +74,8 @@ export const vi:Record<string,string>={
   "Audit identity group": "Nhóm định danh",
   "Audit policy version": "Phiên bản chính sách",
   'Device access mappings':'Ánh xạ quyền thiết bị',
+  'Device Access':'Quyền truy cập thiết bị',
+  'Device Groups':'Nhóm thiết bị',
   'EXEC access':'Quyền phiên EXEC',
   'tenant selection unavailable':'Không thể chọn tenant',
   'User, event, target or session':'Người dùng, sự kiện, đích hoặc phiên',

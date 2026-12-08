@@ -24,4 +24,5 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 TZ=Asia/Ho_Chi_Minh PGTZ=UTC
 RUN test -r /app/migrations/001_initial.sql \
     && python -c 'import argon2, cryptography, psycopg; from importlib.resources import files; files("tacacs_appliance").joinpath("console", "console.js").read_bytes()'
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD ["python", "-c", "import tacacs_appliance"]
 CMD ["python", "-m", "tacacs_appliance"]

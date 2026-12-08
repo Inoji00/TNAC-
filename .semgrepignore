@@ -1,0 +1,3 @@
+# Exclude unit/XSS test fixtures from production SAST scans
+frontend/test-*.mjs
+tests/
