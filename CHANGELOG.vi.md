@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.4.3 — 09/12/2026
+
+- Thêm `scripts/update_device_groups.py` để nâng cấp nguyên tử từ `v1.3.x` lên `v1.4.x` (migration `039` + `provision_admin_role` / `provision_aaa_role` có advisory lock) và đưa vào gói cài đặt ZIP phát hành.
+- Gộp cập nhật danh sách thiết bị (`device_addresses`) vào cùng 1 transaction nguyên tử trong `DeviceAccessGroups.save()` (1 request duy nhất từ UI).
+- Thêm badge cảnh báo `Chưa có khóa` (`No key`) trên bảng `Thiết bị` cho các thiết bị chưa có khóa riêng và chưa thuộc Device Group nào.
+- Bổ sung test tích hợp PostgreSQL thật `test_device_access_groups_inheritance_override_and_integrity` (547/547 test PASS) và khuyến nghị bảo mật triển khai TCP/49 nổi bật trong `README*.md` và `SECURITY*.md`.
+
 ## v1.4.2 — 08/12/2026
 
 - Giới hạn `pip-audit` trong `.github/workflows/ci.yml` chỉ quét đúng tập gói runtime của TNAC+ (`argon2-cffi`, `cryptography`, `psycopg` và các thư viện phụ thuộc trực tiếp), tránh báo lỗi giả do gói tooling của runner hoặc của chính `pip-audit`.

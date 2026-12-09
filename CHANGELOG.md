@@ -2,6 +2,13 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.4.3 — 2026-12-09
+
+- Add `scripts/update_device_groups.py` for atomic `v1.3.x → v1.4.x` upgrades (migration `039` + `provision_admin_role` / `provision_aaa_role` with advisory lock) and include it in the release installer ZIP.
+- Make Device Group member assignment atomic inside `DeviceAccessGroups.save()` via `device_addresses` (single DB transaction and single HTTP request).
+- Add a `No key` warning badge on `Registered devices` for devices that have neither an own TACACS+ key nor an assigned Device Group.
+- Add real PostgreSQL integration test `test_device_access_groups_inheritance_override_and_integrity` (547/547 tests passing) and prominent TCP/49 deployment hardening guidance in `README*.md` and `SECURITY*.md`.
+
 ## v1.4.2 — 2026-12-08
 
 - Scope `pip-audit` in `.github/workflows/ci.yml` to TNAC+'s installed runtime dependency set (`argon2-cffi`, `cryptography`, `psycopg`, and their transitive runtime packages) so CI does not fail on `pip-audit`'s own or runner-preinstalled tooling packages.

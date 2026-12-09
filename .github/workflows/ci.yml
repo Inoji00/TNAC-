@@ -218,7 +218,7 @@ jobs:
             scripts/container_names.py scripts/deployment_snapshot.py scripts/enable_device_syslog.sh \
             scripts/local_appliance.py scripts/logging_defaults.py scripts/monitoring.py \
             scripts/prepare_slack_alerts.py scripts/repair_external_volumes.py scripts/slack_monitor.py \
-            scripts/update_web_admins.py scripts/vm_appliance.py scripts/vm_preflight.py
+            scripts/update_device_groups.py scripts/update_web_admins.py scripts/vm_appliance.py scripts/vm_preflight.py
           unzip -Z1 "$archive" > installer-files.txt
           grep -Fxq 'TNAC+/install.sh' installer-files.txt
           grep -Fxq 'TNAC+/scripts/enable_device_syslog.sh' installer-files.txt

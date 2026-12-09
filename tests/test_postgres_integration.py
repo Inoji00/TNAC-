@@ -1266,3 +1266,97 @@ class PostgresIntegrationTests(unittest.TestCase):
                 with connection.transaction():
                     connection.execute("UPDATE policy_versions SET rules='[]' WHERE id=%s", (version,))
         self.assertTrue(writer.verify())
+
+    def test_device_access_groups_inheritance_override_and_integrity(self):
+        from tacacs_appliance.device_registry import DeviceRegistry
+        from tacacs_appliance.device_access_groups import DeviceAccessGroups
+        from tacacs_appliance.admin_identities import AdminIdentities
+        from tacacs_appliance.identity_groups import IdentityGroups
+        from tacacs_appliance.postgres_authorization import PostgresAuthorizationService
+        from tacacs_appliance.secrets import SecretNotFoundError
+
+        tenant, actor = self.provision()
+        key = secrets.token_bytes(32)
+        with self.pool.connection() as db:
+            for perm in ("users.manage", "devices.manage", "console.read"):
+                db.execute("INSERT INTO admin_grants VALUES (%s,%s,%s)", (tenant, actor, perm))
+            db.execute(
+                "UPDATE users SET password_hash=%s WHERE tenant_id=%s AND id=%s",
+                (PasswordHasher().hash("Admin-Pass-1234!"), tenant, actor),
+            )
+            netops_id = uuid4()
+            db.execute("INSERT INTO identity_groups(id,tenant_id,name) VALUES (%s,%s,'netops')", (netops_id, tenant))
+            op_id = uuid4()
+            db.execute(
+                "INSERT INTO users(id,tenant_id,username,password_hash) VALUES (%s,%s,'op1',%s)",
+                (op_id, tenant, PasswordHasher().hash("Op-Pass-1234!")),
+            )
+            db.execute("INSERT INTO user_groups(tenant_id,user_id,group_id) VALUES (%s,%s,%s)", (tenant, op_id, netops_id))
+
+        with self.restricted_pool("admin") as admin_pool, self.restricted_pool("runtime") as runtime_pool:
+            writer = PostgresAuditWriter(admin_pool, str(tenant))
+            registry = DeviceRegistry(admin_pool, str(tenant), key)
+            runtime_reg = DeviceRegistry(runtime_pool, str(tenant), key)
+            authz = PostgresAuthorizationService(runtime_pool, str(tenant))
+            groups = DeviceAccessGroups(registry)
+            id_groups = IdentityGroups(AdminIdentities(admin_pool, str(tenant), writer.append_in_transaction))
+
+            # Create device without own secret -> fails closed at runtime.
+            registry.save(
+                str(actor),
+                dict(address="192.0.2.50", name="SW-GRP-1", enabled=True, secret="", shell_group="", privilege=0),
+                writer.append_in_transaction,
+            )
+            with self.assertRaises(SecretNotFoundError):
+                runtime_reg.resolve("192.0.2.50")
+            self.assertEqual(authz.authorize_shell("op1", "192.0.2.50"), ())
+
+            # Create Device Access Group with atomic device_addresses sync.
+            group_secret = "Group-Shared-Secret-2026!"
+            saved = groups.save(
+                str(actor),
+                dict(
+                    operation="save",
+                    id=None,
+                    name="Access-Switches",
+                    description="Branch switches",
+                    secret=group_secret,
+                    access_mappings=[dict(group="netops", privilege=15, mode="policy")],
+                    device_addresses=["192.0.2.50"],
+                ),
+                writer.append_in_transaction,
+            )
+            gid = saved["id"]
+
+            # Runtime now resolves group secret and inherits EXEC privilege 15.
+            self.assertEqual(runtime_reg.resolve("192.0.2.50"), group_secret.encode("ascii"))
+            self.assertEqual(authz.authorize_shell("op1", "192.0.2.50"), ("service=shell", "priv-lvl=15"))
+
+            # Deleting referenced Identity Group or non-empty Device Access Group is blocked.
+            with self.assertRaises(ValueError):
+                id_groups.save(str(actor), dict(operation="delete", id=str(netops_id)))
+            with self.assertRaises(ValueError):
+                groups.save(str(actor), dict(operation="delete", id=gid), writer.append_in_transaction)
+
+            # Reveal group secret requires valid admin password and is audited.
+            with self.assertRaises(PermissionError):
+                groups.save(str(actor), dict(operation="reveal", id=gid, password="wrong-password"), writer.append_in_transaction)
+            revealed = groups.save(str(actor), dict(operation="reveal", id=gid, password="Admin-Pass-1234!"), writer.append_in_transaction)
+            self.assertEqual(revealed["secret"], group_secret)
+
+            # Atomic unassign clears group link; group can now be deleted cleanly.
+            groups.save(
+                str(actor),
+                dict(
+                    operation="save",
+                    id=gid,
+                    name="Access-Switches",
+                    description="Branch switches",
+                    secret="",
+                    access_mappings=[dict(group="netops", privilege=15, mode="policy")],
+                    device_addresses=[],
+                ),
+                writer.append_in_transaction,
+            )
+            groups.save(str(actor), dict(operation="delete", id=gid), writer.append_in_transaction)
+            self.assertTrue(writer.verify())

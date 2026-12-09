@@ -1,4 +1,4 @@
-# Nâng cấp lên v1.4.2
+# Nâng cấp lên v1.4.3
 
 [English](UPGRADE.md) · **Tiếng Việt**
 
@@ -14,14 +14,14 @@ Nếu cần nâng luôn image PostgreSQL, cập nhật thêm tham chiếu image 
 
 - [Triển khai và rollback Device Syslog](DEVICE-SYSLOG.md)
 
-Nếu đã bật giám sát Slack, hãy cập nhật tiến trình trên host sau khi nâng image Web Admin. Chạy từ thư mục source v1.4.2 đã xác minh.
+Nếu đã bật giám sát Slack, hãy cập nhật tiến trình trên host sau khi nâng image Web Admin. Chạy từ thư mục source v1.4.3 đã xác minh.
 
 ```bash
 monitor=/usr/local/lib/tnac-monitoring
 sudo test -f "$monitor/slack_monitor.py"
-sudo cp -p "$monitor/slack_monitor.py" "$monitor/slack_monitor.py.v1.4.2-backup"
+sudo cp -p "$monitor/slack_monitor.py" "$monitor/slack_monitor.py.v1.4.3-backup"
 sudo install -m 0644 scripts/slack_monitor.py "$monitor/slack_monitor.py.new"
-sudo cp -p "$monitor/alert_storage.py" "$monitor/alert_storage.py.v1.4.2-backup"
+sudo cp -p "$monitor/alert_storage.py" "$monitor/alert_storage.py.v1.4.3-backup"
 sudo install -m 0644 src/tacacs_appliance/alert_storage.py "$monitor/alert_storage.py.new"
 sudo mv "$monitor/slack_monitor.py.new" "$monitor/slack_monitor.py"
 sudo mv "$monitor/alert_storage.py.new" "$monitor/alert_storage.py"

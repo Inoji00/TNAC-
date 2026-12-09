@@ -13,7 +13,13 @@
 - Web Admin and TACACS+ use separate PostgreSQL roles. Installation generates secrets in Docker volumes. The application containers drop Linux capabilities and mount service configuration, database credentials and TLS keys read-only while serving traffic.
 - Slack settings and its queue use a separate private writable volume available to Web Admin and the host monitor. The webhook is stored in a mode-0600 file, omitted from GET responses and never included in the installation package. Configuration and test requests require administrator permission, Origin and CSRF checks. Delivery verifies HTTPS and rejects redirects and destinations outside the supported Slack webhook URL pattern.
 - PostgreSQL TCP/5432 stays internal. HTTPS/8443 and TACACS+/49 bind to the selected IPv4 address. Restrict these ports to management networks and device source IPs, respectively.
-- TCP/49 uses legacy TACACS+. Its obfuscation lacks modern confidentiality and integrity protection. Run it on a protected management network. [RFC 8907 §10](https://www.rfc-editor.org/rfc/rfc8907.html#section-10)
+- TCP/49 uses legacy TACACS+. Its obfuscation (MD5 + XOR, no modern AEAD integrity or forward secrecy) lacks modern confidentiality and integrity protection. Run it on a protected management network. [RFC 8907 §10](https://www.rfc-editor.org/rfc/rfc8907.html#section-10)
+
+### Recommended deployment hardening for TCP/49
+
+- **Isolate on Management VLAN / OOB:** Never expose TCP/49 to the public Internet or untrusted user VLANs. If switch traffic crosses a WAN or branch link, tunnel TCP/49 inside **IPsec** or **WireGuard**.
+- **Enforce strict firewall + source IPv4 allowlisting:** Restrict TCP/49 on the host firewall to known network-device management IPs (complementing TNAC+'s built-in default-deny IPv4 ACL) and restrict HTTPS/8443 to administrator workstations only.
+- **Use strong, zone-scoped shared secrets:** Generate random secrets of **16–24+ ASCII characters**. Use per-device secrets for critical Core/Firewall devices, and separate **Device Groups** by security zone (e.g., per branch or campus) to limit blast radius if a single switch configuration is exposed.
 
 ## Historical candidate patch status
 

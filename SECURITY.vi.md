@@ -13,7 +13,13 @@
 - Web Admin và TACACS+ dùng role PostgreSQL riêng. File bí mật được tạo trong volume khi cài. Container ứng dụng giảm Linux capabilities và mount cấu hình dịch vụ, thông tin kết nối database cùng khóa TLS ở chế độ chỉ đọc.
 - Cấu hình và hàng đợi Slack nằm trong volume ghi riêng, dành cho Web Admin và monitor host. Webhook lưu bằng file quyền 0600, không trả qua API GET và được loại trừ khỏi gói cài. Lưu cấu hình/gửi thử cần quyền admin, Origin và CSRF hợp lệ. Kết nối gửi kiểm tra HTTPS, chặn redirect và URL ngoài mẫu webhook Slack được hỗ trợ.
 - PostgreSQL TCP/5432 dùng nội bộ. HTTPS/8443 và TACACS+/49 bind vào IPv4 đã chọn. Giới hạn truy cập hai cổng từ mạng quản trị và IP thiết bị tương ứng.
-- TCP/49 dùng TACACS+ legacy. Cơ chế obfuscation của giao thức thiếu bảo vệ toàn vẹn và bí mật hiện đại. Triển khai trên mạng quản trị được bảo vệ. [RFC 8907 §10](https://www.rfc-editor.org/rfc/rfc8907.html#section-10)
+- TCP/49 dùng TACACS+ legacy (chỉ làm rối bằng MD5 + XOR, không có toàn vẹn AEAD hay forward secrecy). Triển khai trên mạng quản trị được bảo vệ. [RFC 8907 §10](https://www.rfc-editor.org/rfc/rfc8907.html#section-10)
+
+### Khuyến nghị bảo mật khi triển khai TCP/49
+
+- **Cô lập trên Management VLAN / Out-of-Band (OOB):** Không bao giờ mở cổng TCP/49 ra Internet hoặc VLAN người dùng không tin cậy. Nếu lưu lượng thiết bị đi qua WAN/chi nhánh, hãy bọc TCP/49 trong **IPsec** hoặc **WireGuard VPN**.
+- **Giới hạn tường lửa & IPv4 nguồn (Default-Deny):** Khóa cổng TCP/49 trên firewall chỉ cho phép IP quản trị của switch/router đã đăng ký (kết hợp ACL default-deny sẵn có của TNAC+) và chỉ mở HTTPS/8443 cho máy trạm quản trị.
+- **Dùng Shared Secret mạnh & tách vùng:** Tạo khóa ngẫu nhiên tối thiểu **16–24 ký tự ASCII**. Dùng khóa riêng cho thiết bị trọng yếu (Core/Firewall) và tách **Device Group** theo từng vùng bảo mật (chi nhánh/khu vực) để hạn chế phạm vi ảnh hưởng nếu lộ cấu hình 1 thiết bị.
 
 ## Trạng thái bản vá của các image ứng viên trước đây
 

@@ -357,28 +357,15 @@ globalThis.TnacDeviceAccessMappings = function DeviceAccessConsole({hooks, jsx, 
     setBusy(true);
     setNotice('');
     try {
-      const res = await apiPost('/api/device-access-groups', {
+      await apiPost('/api/device-access-groups', {
         operation: 'save',
         id: editingId,
         name: name.trim(),
         description: desc,
         secret: secret.trim(),
         access_mappings: preservedMappings,
+        device_addresses: selectedDevices.map(d => d.address),
       });
-      const gid = editingId || res.id;
-      const prevGroup = groups.find(g => g.id === editingId);
-      const prevAddrs = new Set((prevGroup?.devices || []).map(d => d.address));
-      const nextAddrs = new Set(selectedDevices.map(d => d.address));
-      for (const addr of nextAddrs) {
-        if (!prevAddrs.has(addr)) {
-          await apiPost('/api/device-access-groups', {operation: 'add_device', id: gid, address: addr});
-        }
-      }
-      for (const addr of prevAddrs) {
-        if (!nextAddrs.has(addr)) {
-          await apiPost('/api/device-access-groups', {operation: 'remove_device', id: gid, address: addr});
-        }
-      }
       await load();
       setView('list');
       setNotice(t('Device group saved.', 'Đã lưu nhóm thiết bị.'));

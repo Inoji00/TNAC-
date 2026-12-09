@@ -76,6 +76,7 @@ export const vi:Record<string,string>={
   'Device access mappings':'Ánh xạ quyền thiết bị',
   'Device Access':'Quyền truy cập thiết bị',
   'Device Groups':'Nhóm thiết bị',
+  'No key':'Chưa có khóa',
   'EXEC access':'Quyền phiên EXEC',
   'tenant selection unavailable':'Không thể chọn tenant',
   'User, event, target or session':'Người dùng, sự kiện, đích hoặc phiên',

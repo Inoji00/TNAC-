@@ -1,4 +1,4 @@
-# TNAC+ v1.4.2
+# TNAC+ v1.4.3
 
 **English** · [Tiếng Việt](README.vi.md)
 
@@ -9,12 +9,15 @@ TNAC+ gives network engineers a web console to manage device access, review admi
 **[Artex Pentest & Security Assurance](ARTEX-PENTEST.md)** · **[Security validation](SECURITY-VALIDATION.md)** · [CI results by commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Reproduce tests and image scans](TESTING.md)
 
 > [!TIP]
-> **Security & [ARTEX](https://github.com/BaaRai/ARTEX) Pentest Verified (`v1.4.2`):** Evaluated with **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (self-hosted AI autonomous penetration testing system running Gitleaks, Semgrep, and Trivy) and verified with **546/546** real PostgreSQL regression tests — **0 exploitable vulnerabilities**, **0 leaked secrets**, **0 Critical / 0 High CVEs** (`tnac-postgres`: 0 CVEs across all severities). See the dedicated report and security roadmap in **[ARTEX-PENTEST.md](ARTEX-PENTEST.md)**.
+> **Security & [ARTEX](https://github.com/BaaRai/ARTEX) Pentest Verified (`v1.4.3`):** Evaluated with **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (self-hosted AI autonomous penetration testing system running Gitleaks, Semgrep, and Trivy) and verified with **546/546** real PostgreSQL regression tests — **0 exploitable vulnerabilities**, **0 leaked secrets**, **0 Critical / 0 High CVEs** (`tnac-postgres`: 0 CVEs across all severities). See the dedicated report and security roadmap in **[ARTEX-PENTEST.md](ARTEX-PENTEST.md)**.
 
 > [!IMPORTANT]
 > **Cisco switch integration verified.** TNAC+ has been tested on a Cisco Catalyst 2960X in the lab for TACACS+ sign-in, EXEC authorization, session and command accounting, and receipt of operational Syslog. Compatibility depends on the switch model, OS, firmware and configuration.
 >
 > **Need help integrating another vendor?** If you cannot get it working, email **[lehoangtuansang@gmail.com](mailto:lehoangtuansang@gmail.com)** with the vendor, model, OS/firmware, desired feature and a redacted error or log sample. These reports help resolve integration issues, broaden tested coverage and improve TNAC+ for everyone.
+
+> [!WARNING]
+> **TACACS+ TCP/49 Deployment Hardening:** Legacy TACACS+ (TCP/49, [RFC 8907 §10](https://www.rfc-editor.org/rfc/rfc8907.html#section-10)) uses MD5/XOR obfuscation rather than TLS. Always run TCP/49 inside an isolated **Management VLAN / OOB network** (or **IPsec / WireGuard** over WAN), restrict TCP/49 and HTTPS/8443 on your firewall, and use **16–24+ char random secrets** separated by security zone. See [SECURITY.md](SECURITY.md) for details.
 
 ## Fresh installation on Ubuntu
 

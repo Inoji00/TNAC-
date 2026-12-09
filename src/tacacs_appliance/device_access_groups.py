@@ -236,15 +236,31 @@ class DeviceAccessGroups:
                 return {"status": "ok", "has_own_secret": bool(dev[1])}
 
             # operation == "save"
-            if set(payload) != {
+            allowed_keys = {
                 "operation",
                 "id",
                 "name",
                 "description",
                 "secret",
                 "access_mappings",
+            }
+            if not (allowed_keys <= set(payload)) or set(payload) - allowed_keys - {
+                "device_addresses"
             }:
                 raise ValueError("invalid access group schema")
+            sync_devices = "device_addresses" in payload
+            target_addresses = None
+            if sync_devices:
+                raw_addrs = payload["device_addresses"]
+                if not isinstance(raw_addrs, list) or len(raw_addrs) > 4096:
+                    raise ValueError("invalid device list")
+                target_addresses = []
+                seen_addrs = set()
+                for addr in raw_addrs:
+                    norm = str(ipaddress.IPv4Address(addr))
+                    if norm not in seen_addrs:
+                        seen_addrs.add(norm)
+                        target_addresses.append(norm)
             group_id = uuid4() if payload["id"] is None else identifier(payload["id"])
             name = _group_name(payload["name"])
             desc = description(payload["description"])
@@ -316,6 +332,33 @@ class DeviceAccessGroups:
                     action = "device.access_group.update"
             except UniqueViolation as exc:
                 raise ValueError("access group name already exists") from exc
+
+            if sync_devices:
+                if target_addresses:
+                    existing_count = connection.execute(
+                        "SELECT count(*) FROM network_devices "
+                        "WHERE tenant_id=%s AND NOT deleted AND host(address)=ANY(%s)",
+                        (self.tenant, target_addresses),
+                    ).fetchone()[0]
+                    if existing_count != len(target_addresses):
+                        raise ValueError("device not found")
+                    connection.execute(
+                        "UPDATE network_devices SET access_group_id=NULL,updated_at=now(),revision=revision+1 "
+                        "WHERE tenant_id=%s AND NOT deleted AND access_group_id=%s AND NOT (host(address)=ANY(%s))",
+                        (self.tenant, group_id, target_addresses),
+                    )
+                    connection.execute(
+                        "UPDATE network_devices SET access_group_id=%s,updated_at=now(),revision=revision+1 "
+                        "WHERE tenant_id=%s AND NOT deleted AND host(address)=ANY(%s) "
+                        "AND (access_group_id IS DISTINCT FROM %s)",
+                        (group_id, self.tenant, target_addresses, group_id),
+                    )
+                else:
+                    connection.execute(
+                        "UPDATE network_devices SET access_group_id=NULL,updated_at=now(),revision=revision+1 "
+                        "WHERE tenant_id=%s AND NOT deleted AND access_group_id=%s",
+                        (self.tenant, group_id),
+                    )
 
             audit(
                 connection,
