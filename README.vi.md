@@ -12,7 +12,7 @@ TNAC+ giúp kỹ sư mạng quản lý quyền truy cập thiết bị, theo dõ
 > **Đã kiểm chứng bảo mật & Pentest [ARTEX](https://github.com/BaaRai/ARTEX) (`v1.4.3`):** Đánh giá bằng **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (hệ thống AI autonomous penetration testing self-hosted chạy Gitleaks, Semgrep, Trivy) và vượt qua **546/546** test PostgreSQL thật — **0 lỗ hổng khai thác**, **0 bí mật bị lộ**, **0 Critical / 0 High CVE** (`tnac-postgres`: 0 CVE ở mọi mức độ). Xem báo cáo chi tiết và lộ trình bảo mật tại **[ARTEX-PENTEST.vi.md](ARTEX-PENTEST.vi.md)**.
 
 > [!IMPORTANT]
-> **Đã kiểm chứng trên switch Cisco.** TNAC+ đã được thử trên Cisco Catalyst 2960X trong lab với đăng nhập TACACS+, cấp quyền EXEC, ghi log phiên và lệnh, và thu Syslog vận hành. Khả năng tương thích phụ thuộc model, hệ điều hành, firmware và cấu hình switch.
+> **Đã kiểm chứng trên switch Cisco.** TNAC+ đã được thử trên Cisco Catalyst trong lab với đăng nhập TACACS+, cấp quyền EXEC, ghi log phiên và lệnh, và thu Syslog vận hành. Khả năng tương thích phụ thuộc model, hệ điều hành, firmware và cấu hình switch.
 >
 > **Cần hỗ trợ tích hợp hãng khác?** Nếu chưa kết nối được, gửi email đến **[lehoangtuansang@gmail.com](mailto:lehoangtuansang@gmail.com)**. Ghi rõ hãng, model, OS/firmware, tính năng cần dùng và lỗi hoặc log mẫu đã che thông tin nhạy cảm. Phản hồi của bạn giúp xử lý vướng mắc, mở rộng phạm vi kiểm thử và cải thiện TNAC+ cho cộng đồng.
 
