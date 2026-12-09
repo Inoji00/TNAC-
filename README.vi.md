@@ -23,7 +23,36 @@ TNAC+ giúp kỹ sư mạng quản lý quyền truy cập thiết bị, theo dõ
 
 Clone nhánh mặc định bên dưới để lấy bộ cài hiện tại.
 
-Cần Ubuntu amd64, Python 3.12 trở lên có venv, Docker Engine, Buildx, Compose v2 và IPv4 quản trị. VM cần Internet để tải image nền và dependency.
+Cần Ubuntu amd64 (khuyến nghị **Ubuntu 24.04 LTS** vì đã tích hợp sẵn Python 3.12), Python 3.12 trở lên có `venv`, Docker Engine, Buildx, Compose v2 và IPv4 quản trị. VM cần Internet để tải image nền và dependency.
+
+<details>
+<summary><strong>Máy chưa cài sẵn Python 3.12+ / Docker?</strong> Bấm để xem lệnh cài đặt đầy đủ môi trường trên Ubuntu</summary>
+
+```bash
+# 1. Cài các gói nền (Python 3.12+, venv, git, unzip, iproute2, curl)
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl gnupg git unzip iproute2 python3 python3-venv python3-pip
+
+# 2. Thêm kho APT chính thức của Docker và cài Docker Engine + Buildx + Compose v2
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+
+# 3. Kiểm tra lại toàn bộ điều kiện (Python phải >= 3.12)
+python3 --version
+docker --version
+docker buildx version
+docker compose version
+```
+
+> Nếu máy đang dùng Ubuntu 22.04 LTS (mặc định là Python 3.10), hãy nâng cấp lên **Ubuntu 24.04 LTS** hoặc cài thêm Python 3.12 (`python3.12` + `python3.12-venv`) trước khi chạy `install.sh`.
+
+</details>
 
 ```bash
 git clone https://github.com/Inoji00/TNAC-.git 'TNAC+'

@@ -23,7 +23,36 @@ TNAC+ gives network engineers a web console to manage device access, review admi
 
 Clone the default branch below for the current installer.
 
-Use an amd64 Ubuntu VM with Python 3.12 or later and venv, Docker Engine, Buildx, Compose v2, and a management IPv4 address. The VM needs Internet access to fetch base images and dependencies.
+Use an amd64 Ubuntu VM (**Ubuntu 24.04 LTS** recommended, which includes Python 3.12) with Python 3.12 or later and `venv`, Docker Engine, Buildx, Compose v2, and a management IPv4 address. The VM needs Internet access to fetch base images and dependencies.
+
+<details>
+<summary><strong>Missing prerequisites?</strong> Click to install Python 3.12+ (<code>venv</code>), <code>git</code>, and Docker Engine / Buildx / Compose v2 on Ubuntu</summary>
+
+```bash
+# 1. Install base packages (Python 3.12+, venv, git, unzip, iproute2, curl)
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl gnupg git unzip iproute2 python3 python3-venv python3-pip
+
+# 2. Add Docker's official APT repository and install Docker Engine + Buildx + Compose v2
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+
+# 3. Verify all prerequisites (Python must be >= 3.12)
+python3 --version
+docker --version
+docker buildx version
+docker compose version
+```
+
+> If you are on Ubuntu 22.04 LTS (which ships with Python 3.10), upgrade to **Ubuntu 24.04 LTS** or install Python 3.12 (`python3.12` + `python3.12-venv`) before running `install.sh`.
+
+</details>
 
 ```bash
 git clone https://github.com/Inoji00/TNAC-.git 'TNAC+'
