@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.5.0 — 10/12/2026
+
+- Bổ sung **Phân quyền Web Console chi tiết & Phạm vi thiết bị** (`040_web_admin_rbac.sql` + `scripts/update_web_admin_rbac.py`): mô hình 1 tài khoản dùng chung cho cả SSH thiết bị (TACACS+) và tùy chọn đăng nhập Web Console (`Admin`, `Read-Only`, `Custom`), phân quyền từng tính năng và giới hạn tầm nhìn theo Nhóm thiết bị / IP thiết bị trên Devices, Device Groups, AAA Logs, Accounting và Device Syslog.
+- Thiết kế lại toàn bộ Web console theo ngôn ngữ **Custom Neumorphism Soft UI (Light & Dark Mode)**: Overview Dashboard không đường kẻ gọn trong zoom 100% với `AAA activity` & `Top failed auth` đồng bộ theo mốc `24h / 7d / 30d`, sidebar liền mạch đóng/mở mượt, chuẩn hóa toàn bộ trang danh sách (Compact mặc định, chip KPI lọc nhanh tương phản cao), trang Alerts gọn 1 màn hình, trang Login nơ-ron động và Connection guide hiển thị lệnh 1 dòng liền mạch.
+- Mở rộng bảng **Administrative changes** trên Dashboard với dữ liệu thật từ PostgreSQL (`Actor`, `Target`, `Client IP`, `Result`, `Time`) và khóa allowlist chặt cho `/api/dashboard?window=24h|7d|30d`.
+- Tăng cường độ ổn định & bảo mật frontend: gỡ bỏ mã thừa và toàn bộ `innerHTML` động, tách `<canvas>` nền Login ra ngoài `#root` của React và debounce `MutationObserver` giúp chuyển trang sau đăng nhập tức thì.
+
 ## v1.4.3 — 09/12/2026
 
 - Thêm `scripts/update_device_groups.py` để nâng cấp nguyên tử từ `v1.3.x` lên `v1.4.x` (migration `039` + `provision_admin_role` / `provision_aaa_role` có advisory lock) và đưa vào gói cài đặt ZIP phát hành.

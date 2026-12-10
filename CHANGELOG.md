@@ -2,6 +2,13 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.5.0 — 2026-12-10
+
+- Add **Granular Web Console RBAC & Device Scope** (`040_web_admin_rbac.sql` + `scripts/update_web_admin_rbac.py`): unified single-account model for both TACACS+ device SSH login and optional Web Console access (`Admin`, `Read-Only`, `Custom`), per-module feature permissions, and Device Group / Device IP visibility scoping across Devices, Device Groups, AAA Logs, Accounting, and Device Syslog.
+- Redesign the full admin console with **Custom Neumorphism Soft UI (Light & Dark Mode)**: line-free Overview Dashboard fitted for 100% zoom with synchronized `24h / 7d / 30d` AAA Activity and Top Failed Auth, borderless animated accordion sidebar, unified compact enterprise list pages with high-contrast clickable KPI filter chips, redesigned single-page Alerts console, neural-network Login page, and single-line CLI Connection guide.
+- Enrich Dashboard **Administrative changes** with real PostgreSQL `actor`, `source`, `target_name`, and `source_ip` columns and strict allowlist validation on `/api/dashboard?window=24h|7d|30d`.
+- Harden front-end stability and security: remove unused legacy scripts and all dynamic `innerHTML` sinks, isolate the login background `<canvas>` outside React `#root`, and debounce DOM observers for instant post-login navigation.
+
 ## v1.4.3 — 2026-12-09
 
 - Add `scripts/update_device_groups.py` for atomic `v1.3.x → v1.4.x` upgrades (migration `039` + `provision_admin_role` / `provision_aaa_role` with advisory lock) and include it in the release installer ZIP.
