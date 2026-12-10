@@ -98,6 +98,7 @@ def build_admin_api(
     from .admin_dashboard import AdminDashboard
     from .admin_logs import AdminLogs
     from .alert_storage import AlertStorage
+    from .web_admin_rbac import WebAdminRbac
 
     devices = None
     if device_registry_key_file is not None:
@@ -128,4 +129,5 @@ def build_admin_api(
         device_operator=permissions.device_operator,
         web_audit=audit.append,
         alerts=AlertStorage(),
+        web_rbac=WebAdminRbac(pool, tenant),
     )

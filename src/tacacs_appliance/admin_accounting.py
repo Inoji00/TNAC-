@@ -24,6 +24,7 @@ class AdminAccounting:
         until="",
         before=None,
         limit=50,
+        allowed_addresses=None,
     ):
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("invalid limit")
@@ -78,6 +79,17 @@ class AdminAccounting:
                     scope_clause = " AND " + scoped
                     scope_values = [self.tenant, *groups]
                     values.extend(scope_values)
+                elif allowed_addresses is not None:
+                    addr_list = sorted(allowed_addresses)
+                    if addr_list:
+                        scoped = "accounting_records.device_id = ANY(%s::text[])"
+                        clauses.append(scoped)
+                        scope_clause = " AND " + scoped
+                        scope_values = [addr_list]
+                        values.append(addr_list)
+                    else:
+                        clauses.append("FALSE")
+                        scope_clause = " AND FALSE"
                 if cursor is not None:
                     anchor = connection.execute(
                         "SELECT occurred_at,id FROM accounting_records WHERE tenant_id=%s AND id=%s"

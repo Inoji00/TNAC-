@@ -146,6 +146,11 @@ def _provision_role(
                 ).format(namespace, target)
             )
             connection.execute(
+                sql.SQL(
+                    "GRANT EXECUTE ON FUNCTION {}.set_user_web_access(uuid,uuid,uuid,boolean) TO {}"
+                ).format(namespace, target)
+            )
+            connection.execute(
                 sql.SQL("GRANT UPDATE(name) ON {}.identity_groups TO {}").format(
                     namespace, target
                 )
@@ -173,6 +178,11 @@ def _provision_role(
             connection.execute(
                 sql.SQL(
                     "GRANT SELECT, INSERT, UPDATE, DELETE ON {}.device_console_scopes TO {}"
+                ).format(namespace, target)
+            )
+            connection.execute(
+                sql.SQL(
+                    "GRANT SELECT, INSERT, UPDATE, DELETE ON {}.web_admin_access TO {}"
                 ).format(namespace, target)
             )
             connection.execute(

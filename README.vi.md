@@ -1,4 +1,4 @@
-# TNAC+ v1.4.3
+# TNAC+ v1.5.0
 
 [English](README.md) · **Tiếng Việt**
 
@@ -9,7 +9,12 @@ TNAC+ giúp kỹ sư mạng quản lý quyền truy cập thiết bị, theo dõ
 **[Báo cáo Pentest Artex & Bảo mật](ARTEX-PENTEST.vi.md)** · **[Kiểm chứng bảo mật](SECURITY-VALIDATION.vi.md)** · [Kết quả CI theo commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Chạy lại kiểm thử và quét image](TESTING.vi.md)
 
 > [!TIP]
-> **Đã kiểm chứng bảo mật & Pentest [ARTEX](https://github.com/BaaRai/ARTEX) (`v1.4.3`):** Đánh giá bằng **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (hệ thống AI autonomous penetration testing self-hosted chạy Gitleaks, Semgrep, Trivy) và vượt qua **546/546** test PostgreSQL thật — **0 lỗ hổng khai thác**, **0 bí mật bị lộ**, **0 Critical / 0 High CVE** (`tnac-postgres`: 0 CVE ở mọi mức độ). Xem báo cáo chi tiết và lộ trình bảo mật tại **[ARTEX-PENTEST.vi.md](ARTEX-PENTEST.vi.md)**.
+> **Đã kiểm chứng bảo mật & Pentest [ARTEX](https://github.com/BaaRai/ARTEX) (`v1.5.0`):** Đánh giá bằng **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (hệ thống AI autonomous penetration testing self-hosted chạy Gitleaks, Semgrep, Trivy) và kiểm thử PostgreSQL thật — **0 lỗ hổng khai thác**, **0 bí mật bị lộ**, **0 Critical / 0 High CVE** (`tnac-postgres`: 0 CVE ở mọi mức độ). Xem báo cáo chi tiết và lộ trình bảo mật tại **[ARTEX-PENTEST.vi.md](ARTEX-PENTEST.vi.md)**.
+
+### Điểm mới trên v1.5.0
+- **Phân quyền Web Console chi tiết & Phạm vi thiết bị (`040_web_admin_rbac.sql`):** Mô hình 1 tài khoản dùng chung cho cả SSH vào switch và tùy chọn đăng nhập Web Console (`Admin`, `Read-Only`, `Custom`), phân quyền từng tính năng và giới hạn tầm nhìn theo Nhóm thiết bị / IP thiết bị trên toàn bộ Devices, Device Groups, AAA Logs, Accounting và Device Syslog.
+- **Giao diện Neumorphism Soft UI hoàn chỉnh (Light & Dark Mode):** Overview Dashboard không đường kẻ với `AAA activity` & `Top failed auth` đồng bộ theo mốc `24h / 7d / 30d`, sidebar liền mạch đóng/mở mượt, chuẩn hóa toàn bộ trang danh sách (Compact mặc định, chip KPI lọc nhanh tương phản cao), trang Alerts gọn 1 màn hình, màn hình Login nơ-ron động và hộp thoại Connection guide 1 dòng liền mạch.
+- **Tối ưu hiệu năng & Bảo mật:** Loại bỏ toàn bộ `innerHTML` động và mã thừa, tách canvas nền Login ra ngoài React `#root` & debounce `MutationObserver` giúp chuyển trang sau đăng nhập mượt tức thì, và khóa allowlist chặt cho `/api/dashboard?window=24h|7d|30d`.
 
 > [!IMPORTANT]
 > **Đã kiểm chứng trên switch Cisco.** TNAC+ đã được thử trên Cisco Catalyst trong lab với đăng nhập TACACS+, cấp quyền EXEC, ghi log phiên và lệnh, và thu Syslog vận hành. Khả năng tương thích phụ thuộc model, hệ điều hành, firmware và cấu hình switch.

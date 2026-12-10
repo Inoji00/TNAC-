@@ -271,7 +271,9 @@ class AdminIdentities:
                     "JOIN identity_groups g ON g.id=m.group_id AND g.tenant_id=m.tenant_id "
                     "WHERE m.tenant_id=u.tenant_id AND m.user_id=u.id),ARRAY[]::text[]),"
                     "COALESCE((SELECT array_agg(a.permission ORDER BY a.permission) FROM admin_grants a WHERE a.tenant_id=u.tenant_id AND a.user_id=u.id),ARRAY[]::text[]),"
-                    f"(SELECT {SCOPE_JSON} FROM device_console_scopes s WHERE s.tenant_id=u.tenant_id AND s.user_id=u.id) "
+                    f"(SELECT {SCOPE_JSON} FROM device_console_scopes s WHERE s.tenant_id=u.tenant_id AND s.user_id=u.id),"
+                    "(SELECT jsonb_build_object('role_preset',wa.role_preset,'features',wa.features,'scope_mode',wa.scope_mode,'device_group_ids',wa.device_group_ids,'device_addresses',wa.device_addresses) "
+                    "FROM web_admin_access wa WHERE wa.tenant_id=u.tenant_id AND wa.user_id=u.id) "
                     "FROM users u WHERE u.tenant_id=%s AND NOT u.deleted AND (%s::uuid IS NULL OR u.id>%s) "
                     "ORDER BY u.id LIMIT 101",
                     (self.tenant, cursor, cursor),
@@ -333,6 +335,7 @@ class AdminIdentities:
                     groups=r[5],
                     console_permissions=r[6],
                     device_access=r[7],
+                    web_access=r[8] if len(r) > 8 else None,
                     switch_access=access(r),
                 )
                 for r in rows[:100]

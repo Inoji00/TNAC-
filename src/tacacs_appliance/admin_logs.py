@@ -202,7 +202,7 @@ class AdminLogs:
     def __init__(self, pool, tenant):
         self.pool, self.tenant = pool, UUID(tenant)
 
-    def read(self, principal, *, report=False, **filters):
+    def read(self, principal, *, report=False, allowed_addresses=None, **filters):
         where, values, start, end, before, limit = log_filters(**filters)
         values = [self.tenant, *values]
         if report and before is not None:
@@ -227,6 +227,13 @@ class AdminLogs:
                     )
                     where += f" AND ({AAA_ACCESS_SQL}) AND {scoped}"
                     values.extend((self.tenant, *groups))
+                elif allowed_addresses is not None:
+                    addr_list = sorted(allowed_addresses)
+                    if addr_list:
+                        where += " AND a.source='tacacs' AND a.target = ANY(%s::text[])"
+                        values.append(addr_list)
+                    else:
+                        where += " AND FALSE"
                 window = dict(since=start.isoformat(), until=end.isoformat())
                 if report:
                     totals = connection.execute(

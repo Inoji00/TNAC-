@@ -66,7 +66,7 @@ def ready():
         db.execute("SELECT id FROM events LIMIT 1").fetchone()
 
 
-def search(query, path=DATABASE, *, profiles=None):
+def search(query, path=DATABASE, *, profiles=None, allowed_sources=None):
     from .syslog_profiles import KINDS, read_profiles
 
     fields = parse_qs(query, keep_blank_values=True, max_num_fields=7)
@@ -127,6 +127,13 @@ def search(query, path=DATABASE, *, profiles=None):
             raise ValueError("invalid cursor")
         where.append("id < ?")
         args.append(before)
+    if allowed_sources is not None:
+        scoped_ips = sorted(allowed_sources)
+        if scoped_ips:
+            where.append(f"source IN ({','.join('?' for _ in scoped_ips)})")
+            args.extend(scoped_ips)
+        else:
+            where.append("0")
     if not path.is_file():
         return {"items": [], "next_before": None, "collector_ready": False}
     with closing(

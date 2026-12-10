@@ -40,6 +40,7 @@ EXPECTED_MIGRATIONS = {
     "037_scoped_aaa_logs.sql": "2dc93a34e5ae081f8d2c9acba6685249f65069c981e45d2a72cf965a75f18404",
     "038_web_administrators.sql": "21d5939db31c8fecb2c449cf76a3db7f80b74242a5995daa484684a6b8e507b3",
     "039_device_access_groups.sql": "4bce1115520defb4525bebd4e124abe5efb4af7bf201f7edd42c5451da48c4b5",
+    "040_web_admin_rbac.sql": "00c376b8990ece1803a93bc464ec2dad2e22b57fd71ebe82782cd1ebeb17531d",
 }
 
 

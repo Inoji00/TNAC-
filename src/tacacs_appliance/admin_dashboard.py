@@ -6,9 +6,13 @@ from uuid import UUID
 from .aaa_events import safe_attempted_username
 
 
-def read_failed_auth(connection, tenant):
+WINDOW_HOURS = {"24h": 24, "7d": 168, "30d": 720}
+
+
+def read_failed_auth(connection, tenant, hours=24):
+    interval_hours = hours if hours in (24, 168, 720) else 24
     rows = connection.execute(
-        """
+        f"""
         WITH failed AS (
             SELECT target, occurred_at,
                    CASE WHEN jsonb_typeof(security_context->'attempted_username')='string'
@@ -16,7 +20,7 @@ def read_failed_auth(connection, tenant):
                         THEN security_context->>'attempted_username' END AS username
             FROM audit_events
             WHERE tenant_id=%s AND source='tacacs' AND action='aaa.authentication'
-              AND result='fail' AND occurred_at BETWEEN now()-interval '24 hours' AND now()
+              AND result='fail' AND occurred_at BETWEEN now()-interval '{interval_hours} hours' AND now()
         ), summary AS (
             SELECT count(*) AS total, count(DISTINCT username) AS users,
                    count(DISTINCT target) AS source_ips FROM failed
@@ -50,7 +54,11 @@ class AdminDashboard:
     def __init__(self, pool, tenant):
         self.pool, self.tenant = pool, UUID(tenant)
 
-    def read(self, actor):
+    def read(self, actor, window="24h"):
+        if window not in WINDOW_HOURS:
+            raise ValueError("invalid dashboard window")
+        hours = WINDOW_HOURS[window]
+        daily_days = 29 if window == "30d" else 6
         with self.pool.connection() as connection:
             with connection.transaction():
                 connection.execute(
@@ -92,15 +100,24 @@ class AdminDashboard:
                     " count(*) FILTER (WHERE result='pass'), count(*) FILTER (WHERE result='fail') "
                     "FROM audit_events WHERE tenant_id=%s AND source='tacacs' "
                     "AND action='aaa.authentication' AND result IN ('pass','fail') "
-                    "AND occurred_at >= ((date_trunc('day',now() AT TIME ZONE 'Asia/Ho_Chi_Minh') "
-                    "- interval '6 days') AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at<=now() "
+                    f"AND occurred_at >= ((date_trunc('day',now() AT TIME ZONE 'Asia/Ho_Chi_Minh') "
+                    f"- interval '{daily_days} days') AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at<=now() "
                     "GROUP BY 1 ORDER BY 1",
                     (self.tenant,),
                 ).fetchall()
-                failures, failure_summary = read_failed_auth(connection, self.tenant)
+                failures, failure_summary = read_failed_auth(connection, self.tenant, hours=hours)
                 recent = connection.execute(
-                    "SELECT occurred_at,left(action,128),left(target,128),left(result,64) FROM audit_events "
-                    "WHERE tenant_id=%s AND source<>'tacacs' ORDER BY chain_sequence DESC LIMIT 6",
+                    "SELECT a.occurred_at,left(a.action,128),left(a.target,128),left(a.result,64),"
+                    "left(a.source,64),"
+                    "COALESCE((SELECT left(u.username,64) FROM users u WHERE u.tenant_id=a.tenant_id AND u.id="
+                    "CASE WHEN a.actor ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN a.actor::uuid END),"
+                    "NULLIF(left(a.security_context->>'attempted_username',64),''),"
+                    "left(a.actor,64)),"
+                    "COALESCE(NULLIF(left(a.security_context->>'target_name',64),''),left(a.target,128)),"
+                    "COALESCE(NULLIF(left(a.security_context->>'source_ip',46),''),"
+                    "NULLIF(left(a.security_context->>'remote_address',46),'')) "
+                    "FROM audit_events a "
+                    "WHERE a.tenant_id=%s AND a.source<>'tacacs' ORDER BY a.chain_sequence DESC LIMIT 6",
                     (self.tenant,),
                 ).fetchall()
                 hourly = connection.execute(
@@ -157,7 +174,16 @@ class AdminDashboard:
             failures=failures,
             failure_summary=failure_summary,
             recent=[
-                dict(timestamp=r[0].isoformat(), action=r[1], target=r[2], result=r[3])
+                dict(
+                    timestamp=r[0].isoformat(),
+                    action=r[1],
+                    target=r[2],
+                    result=r[3],
+                    source=r[4] if len(r) > 4 else None,
+                    actor=r[5] if len(r) > 5 else None,
+                    target_name=r[6] if len(r) > 6 else None,
+                    source_ip=r[7] if len(r) > 7 else None,
+                )
                 for r in recent
             ],
             totals=totals,
