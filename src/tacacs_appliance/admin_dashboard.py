@@ -105,7 +105,9 @@ class AdminDashboard:
                     "GROUP BY 1 ORDER BY 1",
                     (self.tenant,),
                 ).fetchall()
-                failures, failure_summary = read_failed_auth(connection, self.tenant, hours=hours)
+                failures, failure_summary = read_failed_auth(
+                    connection, self.tenant, hours=hours
+                )
                 recent = connection.execute(
                     "SELECT a.occurred_at,left(a.action,128),left(a.target,128),left(a.result,64),"
                     "left(a.source,64),"

@@ -198,10 +198,16 @@ class WebAdmins:
         if type(enabled) is not bool:
             raise ValueError("enabled must be boolean")
         subject = UUID(str(subject))
-        profile = parse_web_admin_access(access) if enabled and access is not None else (
-            parse_web_admin_access({"role_preset": "soc_viewer", "scope_mode": "all"})
-            if enabled
-            else None
+        profile = (
+            parse_web_admin_access(access)
+            if enabled and access is not None
+            else (
+                parse_web_admin_access(
+                    {"role_preset": "soc_viewer", "scope_mode": "all"}
+                )
+                if enabled
+                else None
+            )
         )
         with self.identities.pool.connection() as conn, conn.transaction():
             self.authorize(conn, actor)

@@ -333,7 +333,11 @@ class AdminApi:
                 dash_window = "24h"
                 if qs:
                     params = parse_qs(qs, keep_blank_values=True)
-                    if set(params) != {"window"} or len(params["window"]) != 1 or params["window"][0] not in ("24h", "7d", "30d"):
+                    if (
+                        set(params) != {"window"}
+                        or len(params["window"]) != 1
+                        or params["window"][0] not in ("24h", "7d", "30d")
+                    ):
                         return respond("400 Bad Request", {"error": "unexpected query"})
                     dash_window = params["window"][0]
                 try:
@@ -485,13 +489,19 @@ class AdminApi:
             fields = _read_json(environ, 16384)
             if not isinstance(fields, dict):
                 raise ValueError("invalid request")
-            if set(fields) in ({"username", "password"}, {"username", "password", "access"}):
+            if set(fields) in (
+                {"username", "password"},
+                {"username", "password", "access"},
+            ):
                 admins.create(actor, **fields)
             elif set(fields) == {"subject", "operation"}:
                 admins.change(actor, **fields)
             elif set(fields) == {"subject", "access"}:
                 admins.update_access(actor, **fields)
-            elif set(fields) in ({"subject", "enabled"}, {"subject", "enabled", "access"}):
+            elif set(fields) in (
+                {"subject", "enabled"},
+                {"subject", "enabled", "access"},
+            ):
                 admins.set_user_access(actor, **fields)
             else:
                 raise ValueError("invalid request")
@@ -547,7 +557,11 @@ class AdminApi:
             return respond("503 Service Unavailable", {"error": "service unavailable"})
 
     def _handle_syslog_profiles(self, environ, method, user_id, respond):
-        req = ("logs.syslog.view", "system.manage") if method == "GET" else ("system.manage",)
+        req = (
+            ("logs.syslog.view", "system.manage")
+            if method == "GET"
+            else ("system.manage",)
+        )
         allowed_web, _, _, _ = self._web_gate(user_id, *req)
         if not allowed_web or not self._permissions(user_id, "users.manage"):
             return respond("403 Forbidden", {"error": "permission denied"})
@@ -681,7 +695,9 @@ class AdminApi:
                 ):
                     raise ValueError()
                 values["limit"] = int(values["limit"])
-            extra = {"allowed_addresses": allowed_ips} if allowed_ips is not None else {}
+            extra = (
+                {"allowed_addresses": allowed_ips} if allowed_ips is not None else {}
+            )
             return respond(
                 "200 OK",
                 self._logs.read(
@@ -733,7 +749,9 @@ class AdminApi:
                 ):
                     raise ValueError()
                 values["limit"] = int(values["limit"])
-            extra = {"allowed_addresses": allowed_ips} if allowed_ips is not None else {}
+            extra = (
+                {"allowed_addresses": allowed_ips} if allowed_ips is not None else {}
+            )
             return respond(
                 "200 OK", self._accounting.list_events(user_id, **extra, **values)
             )
@@ -859,7 +877,10 @@ class AdminApi:
                     raise ValueError()
                 if profile is not None and (
                     not profile.has("network.manage")
-                    or (profile.is_scoped and payload["address"] not in (allowed_ips or set()))
+                    or (
+                        profile.is_scoped
+                        and payload["address"] not in (allowed_ips or set())
+                    )
                 ):
                     raise PermissionError("permission denied")
                 return respond(
@@ -876,7 +897,10 @@ class AdminApi:
                     raise ValueError()
                 if profile is not None and (
                     not profile.has("network.manage")
-                    or (profile.is_scoped and payload["address"] not in (allowed_ips or set()))
+                    or (
+                        profile.is_scoped
+                        and payload["address"] not in (allowed_ips or set())
+                    )
                 ):
                     raise PermissionError("permission denied")
                 password = payload["password"]
@@ -908,10 +932,11 @@ class AdminApi:
                 if profile is not None:
                     op = payload.get("operation") if isinstance(payload, dict) else None
                     if profile.is_scoped:
-                        target_id = payload.get("id") if isinstance(payload, dict) else None
-                        if (
-                            op in ("create", "delete")
-                            or target_id not in set(profile.device_group_ids)
+                        target_id = (
+                            payload.get("id") if isinstance(payload, dict) else None
+                        )
+                        if op in ("create", "delete") or target_id not in set(
+                            profile.device_group_ids
                         ):
                             raise PermissionError("permission denied")
                     if op == "reveal" and not profile.has("network.manage"):
