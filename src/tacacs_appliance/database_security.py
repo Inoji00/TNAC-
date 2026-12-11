@@ -58,7 +58,12 @@ def validate_runtime_role(connection) -> None:
         "OR has_any_column_privilege(current_user,'web_admin_access','INSERT') "
         "OR has_any_column_privilege(current_user,'web_admin_access','UPDATE') "
         "OR has_table_privilege(current_user,'web_admin_access','DELETE') "
-        "OR has_table_privilege(current_user,'web_admin_access','TRUNCATE')"
+        "OR has_table_privilege(current_user,'web_admin_access','TRUNCATE') "
+        "OR has_any_column_privilege(current_user,'device_backup_configs','INSERT') "
+        "OR has_any_column_privilege(current_user,'device_backup_configs','UPDATE') "
+        "OR has_table_privilege(current_user,'device_backup_configs','DELETE') "
+        "OR has_any_column_privilege(current_user,'device_config_snapshots','INSERT') "
+        "OR has_table_privilege(current_user,'device_config_snapshots','DELETE')"
     ).fetchone()
     if unsafe is None or unsafe[0]:
         raise ValueError("AAA role has forbidden audit or policy mutation privileges")

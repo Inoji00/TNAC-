@@ -185,6 +185,12 @@ def _provision_role(
                     "GRANT SELECT, INSERT, UPDATE, DELETE ON {}.web_admin_access TO {}"
                 ).format(namespace, target)
             )
+            for backup_table in ("device_backup_configs", "device_config_snapshots"):
+                connection.execute(
+                    sql.SQL(
+                        "GRANT SELECT, INSERT, UPDATE, DELETE ON {}.{} TO {}"
+                    ).format(namespace, sql.Identifier(backup_table), target)
+                )
             connection.execute(
                 sql.SQL(
                     "GRANT SELECT(id,tenant_id,occurred_at,session_id,username,device_id,action,arguments) ON {}.accounting_records TO {}"

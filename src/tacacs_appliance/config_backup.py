@@ -1,0 +1,1059 @@
+"""Switch configuration auto-backup, secret redaction, versioning, and diff engine."""
+
+from __future__ import annotations
+
+import asyncio
+import difflib
+import hashlib
+import ipaddress
+import logging
+import os
+import re
+import threading
+import time
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
+
+from cryptography.exceptions import InvalidTag
+
+from .accounting import accounting_details
+from .postgres_audit import PostgresAuditWriter
+
+LOG = logging.getLogger(__name__)
+
+VALID_VENDORS = ("cisco_ios", "fortigate", "aruba_oscx", "generic")
+CRON_RE = re.compile(r"^[0-9*,/-]+(\s+[0-9*,/-]+){4}$")
+
+# Secret-redaction patterns for Cisco IOS, FortiGate, and Aruba configs.
+_REDACT_PATTERNS = (
+    re.compile(r"(?i)^(\s*(?:enable\s+)?(?:secret|password)\s+(?:\d+\s+)?)(\S+)(.*)$"),
+    re.compile(
+        r"(?i)^(\s*username\s+\S+.*?\s+(?:secret|password)\s+(?:\d+\s+)?)(\S+)(.*)$"
+    ),
+    re.compile(
+        r"(?i)^(\s*(?:tacacs-server|radius-server).*?\bkey\s+(?:\d+\s+)?)(\S+)(.*)$"
+    ),
+    re.compile(r"(?i)^(\s*key\s+(?:[07]\s+)?)(\S+)(.*)$"),
+    re.compile(r"(?i)^(\s*snmp-server\s+community\s+)(\S+)(.*)$"),
+    re.compile(
+        r"(?i)^(\s*set\s+(?:password|secret|psksecret|passwd)\s+(?:ENC\s+)?)(\S+)(.*)$"
+    ),
+    re.compile(r"(?i)^(\s*pre-shared-key\s+(?:\S+\s+)?)(\S+)(.*)$"),
+)
+
+_VOLATILE_LINES = (
+    re.compile(
+        r"(?i)^!\s*(?:Last configuration change|NVRAM config last updated|No configuration change)"
+    ),
+    re.compile(r"(?i)^Current configuration\s*:\s*\d+\s+bytes"),
+    re.compile(r"(?i)^ntp\s+clock-period\s+\d+"),
+)
+
+_CONFIG_CHANGE_RE = re.compile(
+    r"(?i)^(?:wr(?:ite)?(?:\s+mem(?:ory)?)?|copy\s+run(?:ning-config)?\s+start(?:up-config)?|conf(?:igure)?\s+t(?:erminal)?|commit|save)\b"
+)
+
+
+def redact_switch_config(text: str) -> str:
+    """Mask passwords, TACACS keys, SNMP communities, and PSKs before storage."""
+    if not text:
+        return ""
+    out = []
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        masked = line
+        for pat in _REDACT_PATTERNS:
+            m = pat.match(masked)
+            if m:
+                masked = f"{m.group(1)}<REDACTED>{m.group(3)}"
+                break
+        out.append(masked)
+    return "\n".join(out)
+
+
+def normalize_for_hash(text: str) -> str:
+    """Strip volatile switch headers so identical configs keep the same hash."""
+    lines = []
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if any(p.match(line.strip()) for p in _VOLATILE_LINES):
+            continue
+        lines.append(line.rstrip())
+    return "\n".join(lines).strip()
+
+
+def config_sha256(text: str) -> str:
+    return hashlib.sha256(normalize_for_hash(text).encode("utf-8")).hexdigest()
+
+
+def is_config_change_command(arguments) -> bool:
+    """Return True if TACACS+ accounting arguments represent a config change/save."""
+    details = accounting_details(arguments or [])
+    cmd = (details.get("command") or "").strip()
+    if cmd and _CONFIG_CHANGE_RE.search(cmd):
+        return True
+    if isinstance(arguments, (list, tuple)):
+        joined = " ".join(str(a) for a in arguments)
+        if re.search(
+            r"(?i)\b(?:cmd=write|cmd=wr|cmd=configure|cmd=copy\b.*running-config)\b",
+            joined,
+        ):
+            return True
+    return False
+
+
+def compute_config_diff(old_text: str, new_text: str, *, max_lines: int = 1200) -> dict:
+    """Compute unified diff, structured line rows, and exact +/- counts."""
+    old_lines = old_text.replace("\r\n", "\n").splitlines()
+    new_lines = new_text.replace("\r\n", "\n").splitlines()
+    diff_iter = list(
+        difflib.unified_diff(
+            old_lines,
+            new_lines,
+            fromfile="previous",
+            tofile="current",
+            lineterm="",
+            n=3,
+        )
+    )
+    added = 0
+    removed = 0
+    rows = []
+    old_no = 0
+    new_no = 0
+    hunk_re = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+    for line in diff_iter[2:]:
+        if line.startswith("@@"):
+            m = hunk_re.match(line)
+            if m:
+                old_no = int(m.group(1))
+                new_no = int(m.group(2))
+            if len(rows) < max_lines:
+                rows.append(
+                    {"type": "hunk", "old_line": None, "new_line": None, "text": line}
+                )
+        elif line.startswith("+"):
+            added += 1
+            if len(rows) < max_lines:
+                rows.append(
+                    {
+                        "type": "add",
+                        "old_line": None,
+                        "new_line": new_no,
+                        "text": line[1:],
+                    }
+                )
+            new_no += 1
+        elif line.startswith("-"):
+            removed += 1
+            if len(rows) < max_lines:
+                rows.append(
+                    {
+                        "type": "del",
+                        "old_line": old_no,
+                        "new_line": None,
+                        "text": line[1:],
+                    }
+                )
+            old_no += 1
+        else:
+            if len(rows) < max_lines:
+                rows.append(
+                    {
+                        "type": "ctx",
+                        "old_line": old_no,
+                        "new_line": new_no,
+                        "text": line[1:] if line.startswith(" ") else line,
+                    }
+                )
+            old_no += 1
+            new_no += 1
+    return {
+        "lines_added": added,
+        "lines_removed": removed,
+        "rows": rows,
+        "truncated": len(diff_iter) > max_lines + 2,
+        "unified": "\n".join(diff_iter),
+    }
+
+
+_PROMPT_RE = re.compile(r"(?m)^[^\r\n]{1,64}[#>]\s*$")
+
+
+async def _read_until_prompt(stream, timeout: float = 5.0) -> str:
+    buf = ""
+    deadline = asyncio.get_running_loop().time() + timeout
+    while True:
+        rem = deadline - asyncio.get_running_loop().time()
+        if rem <= 0:
+            break
+        try:
+            chunk = await asyncio.wait_for(stream.read(4096), timeout=min(rem, 0.5))
+        except asyncio.TimeoutError:
+            if _PROMPT_RE.search(buf.replace("\r\n", "\n")):
+                break
+            continue
+        if not chunk:
+            break
+        buf += str(chunk)
+        norm = buf.replace("\r\n", "\n")
+        if _PROMPT_RE.search(norm) and norm.rstrip().endswith(("#", ">")):
+            # Brief drain so any trailing bytes settle before we send the next command
+            try:
+                extra = await asyncio.wait_for(stream.read(4096), timeout=0.2)
+                if extra:
+                    buf += str(extra)
+            except asyncio.TimeoutError:
+                pass
+            break
+    return buf
+
+
+async def _read_until(stream, markers: tuple[str, ...], timeout: float) -> str:
+    buf = ""
+    deadline = asyncio.get_running_loop().time() + timeout
+    while True:
+        rem = deadline - asyncio.get_running_loop().time()
+        if rem <= 0:
+            break
+        try:
+            chunk = await asyncio.wait_for(stream.read(4096), timeout=min(rem, 1.0))
+        except asyncio.TimeoutError:
+            if buf and any(m in buf for m in markers):
+                break
+            continue
+        if not chunk:
+            break
+        buf += str(chunk)
+        if any(m in buf[-160:] for m in markers):
+            break
+    return buf
+
+
+_CISCO_END_RE = re.compile(r"(?m)^end\s*$")
+_MORE_RE = re.compile(r"(?:\x08+\s*\x08+|--More--(?:\s|\x08)*)")
+
+
+def _clean_cisco_output(raw: str) -> str:
+    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    text = _MORE_RE.sub("", text)
+    marker = text.find("Building configuration...")
+    if marker != -1:
+        text = text[marker:]
+    else:
+        v_idx = text.find("\nversion ")
+        if v_idx != -1:
+            text = text[v_idx + 1 :]
+    # Trim trailing switch prompt after the final standalone `end` line
+    matches = list(_CISCO_END_RE.finditer(text))
+    if matches:
+        text = text[: matches[-1].end()]
+    return text.strip()
+
+
+async def _ssh_pull_async(
+    address: str,
+    username: str,
+    password: str,
+    *,
+    port: int = 22,
+    vendor: str = "cisco_ios",
+    enable_password: str = "",
+    timeout: float = 30.0,
+) -> str:
+    try:
+        import asyncssh
+    except ImportError as exc:
+        raise RuntimeError("asyncssh is not installed in this environment") from exc
+
+    kex_algs = [
+        "curve25519-sha256",
+        "ecdh-sha2-nistp256",
+        "diffie-hellman-group14-sha256",
+        "diffie-hellman-group14-sha1",
+        "diffie-hellman-group1-sha1",
+    ]
+    ciphers = [
+        "aes256-gcm@openssh.com",
+        "aes128-gcm@openssh.com",
+        "aes256-ctr",
+        "aes128-ctr",
+        "aes256-cbc",
+        "aes128-cbc",
+    ]
+    conn = await asyncio.wait_for(
+        asyncssh.connect(
+            address,
+            port=port,
+            username=username,
+            password=password,
+            known_hosts=None,
+            kex_algs=kex_algs,
+            encryption_algs=ciphers,
+            connect_timeout=min(timeout, 10.0),
+            login_timeout=min(timeout, 10.0),
+        ),
+        timeout=min(timeout, 10.0),
+    )
+    try:
+        if vendor == "fortigate":
+            res = await asyncio.wait_for(
+                conn.run("show full-configuration", check=False), timeout=timeout
+            )
+            return str(res.stdout or "").strip()
+
+        # Interactive PTY on channel 0 (Cisco IOS only supports a single SSH channel per connection;
+        # opening an exec channel first causes Cisco IOS to close/EOF a subsequent PTY channel).
+        proc = await conn.create_process(term_type="vt100", term_size=(200, 48))
+        banner = await _read_until_prompt(proc.stdout, timeout=6.0)
+        if vendor == "aruba_oscx":
+            proc.stdin.write("no page\n")
+            await proc.stdin.drain()
+            await _read_until_prompt(proc.stdout, timeout=3.0)
+        else:
+            if banner.rstrip().endswith(">") and enable_password:
+                proc.stdin.write("enable\n")
+                await proc.stdin.drain()
+                await _read_until(proc.stdout, ("Password:", "password:"), timeout=3.0)
+                proc.stdin.write(enable_password + "\n")
+                await proc.stdin.drain()
+                await _read_until_prompt(proc.stdout, timeout=3.0)
+            proc.stdin.write("terminal length 0\n")
+            await proc.stdin.drain()
+            await _read_until_prompt(proc.stdout, timeout=3.0)
+
+        proc.stdin.write("show running-config\n")
+        await proc.stdin.drain()
+        raw = ""
+        deadline = asyncio.get_running_loop().time() + timeout
+        idle_after_end = 0
+        while True:
+            rem = deadline - asyncio.get_running_loop().time()
+            if rem <= 0:
+                break
+            try:
+                chunk = await asyncio.wait_for(
+                    proc.stdout.read(16384), timeout=min(rem, 2.5)
+                )
+            except asyncio.TimeoutError:
+                norm = raw.replace("\r\n", "\n")
+                if (
+                    _CISCO_END_RE.search(norm)
+                    or "% Invalid input" in norm
+                    or "% Authorization failed" in norm
+                    or (raw and _PROMPT_RE.search(norm[-120:]))
+                ):
+                    idle_after_end += 1
+                    if idle_after_end >= 1:
+                        break
+                continue
+            if not chunk:
+                break
+            raw += str(chunk)
+            tail = raw[-80:]
+            if "--More--" in tail:
+                proc.stdin.write(" ")
+                await proc.stdin.drain()
+                continue
+            normalized = raw.replace("\r\n", "\n")
+            if _CISCO_END_RE.search(normalized) and _PROMPT_RE.search(
+                normalized[-120:]
+            ):
+                break
+        try:
+            proc.stdin.write("exit\n")
+            await proc.stdin.drain()
+            proc.stdin.write_eof()
+        except Exception:
+            pass
+        if "% Invalid input" in raw or "% Authorization failed" in raw:
+            raise RuntimeError(
+                "Switch rejected 'show running-config' (ensure backup SSH account has privilege 15)"
+            )
+        cleaned = _clean_cisco_output(raw)
+        if not cleaned:
+            raise RuntimeError(
+                f"SSH connected but switch returned empty configuration output (banner={len(banner)}B, raw={len(raw)}B)"
+            )
+        return cleaned
+    finally:
+        conn.close()
+        await conn.wait_closed()
+
+
+def fetch_device_config(
+    address: str,
+    username: str,
+    password: str,
+    *,
+    port: int = 22,
+    vendor: str = "cisco_ios",
+    enable_password: str = "",
+    timeout: float = 30.0,
+) -> str:
+    """Synchronously pull running-config from a network device over SSH."""
+    ipaddress.IPv4Address(address)
+    if not username or not password:
+        raise ValueError("Backup SSH credentials are not configured")
+    return asyncio.run(
+        _ssh_pull_async(
+            address,
+            username,
+            password,
+            port=port,
+            vendor=vendor,
+            enable_password=enable_password,
+            timeout=timeout,
+        )
+    )
+
+
+class ConfigBackupService:
+    """Tenant-scoped Switch Config Backup, Versioning, and Diff service."""
+
+    def __init__(self, registry, *, fetcher=None):
+        self.registry = registry
+        self.pool = registry.pool
+        self.tenant = registry.tenant
+        self.cipher = registry.cipher
+        self._fetcher = fetcher or fetch_device_config
+        self._audit = PostgresAuditWriter(self.pool, str(self.tenant))
+        self._last_acct_time: datetime | None = None
+        self._last_sched_day: str | None = None
+        self._stop_event = threading.Event()
+        self._worker_thread: threading.Thread | None = None
+
+    def _cred_aad(self, kind: str) -> bytes:
+        return f"{self.tenant}:backup:{kind}".encode("ascii")
+
+    def _encrypt_secret(self, plaintext: str, kind: str) -> tuple[bytes, bytes]:
+        nonce = os.urandom(12)
+        ciphertext = self.cipher.encrypt(
+            nonce, plaintext.encode("utf-8"), self._cred_aad(kind)
+        )
+        return nonce, ciphertext
+
+    def _decrypt_secret(
+        self, nonce: bytes | None, ciphertext: bytes | None, kind: str
+    ) -> str:
+        if not nonce or not ciphertext:
+            return ""
+        try:
+            return self.cipher.decrypt(
+                bytes(nonce), bytes(ciphertext), self._cred_aad(kind)
+            ).decode("utf-8")
+        except (InvalidTag, ValueError, UnicodeDecodeError):
+            return ""
+
+    def get_settings(self) -> dict:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                "SELECT enabled, ssh_username, ssh_password_cipher IS NOT NULL, "
+                "enable_password_cipher IS NOT NULL, ssh_port, vendor_profile, "
+                "schedule_cron, auto_on_change, retention_count, redact_secrets, updated_at "
+                "FROM device_backup_configs WHERE tenant_id=%s",
+                (self.tenant,),
+            ).fetchone()
+        if row is None:
+            return {
+                "enabled": False,
+                "ssh_username": "",
+                "has_ssh_password": False,
+                "has_enable_password": False,
+                "ssh_port": 22,
+                "vendor_profile": "cisco_ios",
+                "schedule_cron": "0 2 * * *",
+                "auto_on_change": True,
+                "retention_count": 30,
+                "redact_secrets": True,
+                "updated_at": None,
+            }
+        return {
+            "enabled": bool(row[0]),
+            "ssh_username": row[1] or "",
+            "has_ssh_password": bool(row[2]),
+            "has_enable_password": bool(row[3]),
+            "ssh_port": int(row[4]),
+            "vendor_profile": row[5],
+            "schedule_cron": row[6],
+            "auto_on_change": bool(row[7]),
+            "retention_count": int(row[8]),
+            "redact_secrets": bool(row[9]),
+            "updated_at": row[10].isoformat() if row[10] else None,
+        }
+
+    def save_settings(self, actor: str, payload: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("invalid backup settings payload")
+        enabled = bool(payload.get("enabled", False))
+        ssh_username = str(payload.get("ssh_username", "")).strip()
+        if len(ssh_username) > 64 or any(ord(c) < 32 for c in ssh_username):
+            raise ValueError("invalid SSH username")
+        ssh_port = int(payload.get("ssh_port", 22))
+        if not 1 <= ssh_port <= 65535:
+            raise ValueError("SSH port must be between 1 and 65535")
+        vendor = str(payload.get("vendor_profile", "cisco_ios")).strip()
+        if vendor not in VALID_VENDORS:
+            raise ValueError("invalid vendor profile")
+        schedule_cron = str(payload.get("schedule_cron", "0 2 * * *")).strip()
+        if not CRON_RE.fullmatch(schedule_cron) or len(schedule_cron) > 64:
+            raise ValueError("invalid cron schedule expression")
+        auto_on_change = bool(payload.get("auto_on_change", True))
+        retention_count = int(payload.get("retention_count", 30))
+        if not 1 <= retention_count <= 365:
+            raise ValueError("retention count must be between 1 and 365")
+        redact_secrets = bool(payload.get("redact_secrets", True))
+
+        new_ssh_pw = payload.get("ssh_password")
+        new_en_pw = payload.get("enable_password")
+        if new_ssh_pw is not None and (
+            not isinstance(new_ssh_pw, str) or len(new_ssh_pw) > 256
+        ):
+            raise ValueError("invalid SSH password")
+        if new_en_pw is not None and (
+            not isinstance(new_en_pw, str) or len(new_en_pw) > 256
+        ):
+            raise ValueError("invalid enable password")
+
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                existing = conn.execute(
+                    "SELECT ssh_password_nonce, ssh_password_cipher, "
+                    "enable_password_nonce, enable_password_cipher "
+                    "FROM device_backup_configs WHERE tenant_id=%s",
+                    (self.tenant,),
+                ).fetchone()
+                ssh_nonce = existing[0] if existing else None
+                ssh_cipher = existing[1] if existing else None
+                en_nonce = existing[2] if existing else None
+                en_cipher = existing[3] if existing else None
+
+                if isinstance(new_ssh_pw, str) and new_ssh_pw:
+                    ssh_nonce, ssh_cipher = self._encrypt_secret(new_ssh_pw, "ssh")
+                if isinstance(new_en_pw, str):
+                    if new_en_pw:
+                        en_nonce, en_cipher = self._encrypt_secret(new_en_pw, "enable")
+                    elif payload.get("clear_enable_password"):
+                        en_nonce, en_cipher = None, None
+
+                conn.execute(
+                    """
+                    INSERT INTO device_backup_configs (
+                        tenant_id, enabled, ssh_username,
+                        ssh_password_nonce, ssh_password_cipher,
+                        enable_password_nonce, enable_password_cipher,
+                        ssh_port, vendor_profile, schedule_cron,
+                        auto_on_change, retention_count, redact_secrets, updated_at
+                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now())
+                    ON CONFLICT (tenant_id) DO UPDATE SET
+                        enabled=EXCLUDED.enabled,
+                        ssh_username=EXCLUDED.ssh_username,
+                        ssh_password_nonce=EXCLUDED.ssh_password_nonce,
+                        ssh_password_cipher=EXCLUDED.ssh_password_cipher,
+                        enable_password_nonce=EXCLUDED.enable_password_nonce,
+                        enable_password_cipher=EXCLUDED.enable_password_cipher,
+                        ssh_port=EXCLUDED.ssh_port,
+                        vendor_profile=EXCLUDED.vendor_profile,
+                        schedule_cron=EXCLUDED.schedule_cron,
+                        auto_on_change=EXCLUDED.auto_on_change,
+                        retention_count=EXCLUDED.retention_count,
+                        redact_secrets=EXCLUDED.redact_secrets,
+                        updated_at=now()
+                    """,
+                    (
+                        self.tenant,
+                        enabled,
+                        ssh_username,
+                        ssh_nonce,
+                        ssh_cipher,
+                        en_nonce,
+                        en_cipher,
+                        ssh_port,
+                        vendor,
+                        schedule_cron,
+                        auto_on_change,
+                        retention_count,
+                        redact_secrets,
+                    ),
+                )
+        self._audit.append(
+            source="admin-web",
+            actor=str(actor),
+            action="config-backup.settings.update",
+            target="device_backup_configs",
+            result="committed",
+            security_context={
+                "enabled": enabled,
+                "vendor_profile": vendor,
+                "auto_on_change": auto_on_change,
+                "retention_count": retention_count,
+            },
+        )
+        return self.get_settings()
+
+    def _load_runtime_credentials(self) -> dict:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                "SELECT enabled, ssh_username, ssh_password_nonce, ssh_password_cipher, "
+                "enable_password_nonce, enable_password_cipher, ssh_port, vendor_profile, "
+                "schedule_cron, auto_on_change, retention_count, redact_secrets "
+                "FROM device_backup_configs WHERE tenant_id=%s",
+                (self.tenant,),
+            ).fetchone()
+        if row is None:
+            return {
+                "enabled": False,
+                "ssh_username": "",
+                "ssh_password": "",
+                "enable_password": "",
+                "ssh_port": 22,
+                "vendor_profile": "cisco_ios",
+                "schedule_cron": "0 2 * * *",
+                "auto_on_change": True,
+                "retention_count": 30,
+                "redact_secrets": True,
+            }
+        return {
+            "enabled": bool(row[0]),
+            "ssh_username": row[1] or "",
+            "ssh_password": self._decrypt_secret(row[2], row[3], "ssh"),
+            "enable_password": self._decrypt_secret(row[4], row[5], "enable"),
+            "ssh_port": int(row[6]),
+            "vendor_profile": row[7],
+            "schedule_cron": row[8],
+            "auto_on_change": bool(row[9]),
+            "retention_count": int(row[10]),
+            "redact_secrets": bool(row[11]),
+        }
+
+    def list_devices(self, *, allowed_addresses=None) -> dict:
+        with self.pool.connection() as conn:
+            devices = conn.execute(
+                "SELECT host(d.address), d.name, d.enabled, "
+                "(SELECT count(*) FROM device_config_snapshots s "
+                " WHERE s.tenant_id=d.tenant_id AND s.device_address=d.address AND s.status='ok'), "
+                "(SELECT s.captured_at FROM device_config_snapshots s "
+                " WHERE s.tenant_id=d.tenant_id AND s.device_address=d.address "
+                " ORDER BY s.captured_at DESC LIMIT 1), "
+                "(SELECT s.status FROM device_config_snapshots s "
+                " WHERE s.tenant_id=d.tenant_id AND s.device_address=d.address "
+                " ORDER BY s.captured_at DESC LIMIT 1), "
+                "(SELECT s.trigger_source FROM device_config_snapshots s "
+                " WHERE s.tenant_id=d.tenant_id AND s.device_address=d.address "
+                " ORDER BY s.captured_at DESC LIMIT 1), "
+                "(SELECT s.triggered_by FROM device_config_snapshots s "
+                " WHERE s.tenant_id=d.tenant_id AND s.device_address=d.address "
+                " ORDER BY s.captured_at DESC LIMIT 1), "
+                "(SELECT s.lines_added FROM device_config_snapshots s "
+                " WHERE s.tenant_id=d.tenant_id AND s.device_address=d.address AND s.status='ok' "
+                " ORDER BY s.captured_at DESC LIMIT 1), "
+                "(SELECT s.lines_removed FROM device_config_snapshots s "
+                " WHERE s.tenant_id=d.tenant_id AND s.device_address=d.address AND s.status='ok' "
+                " ORDER BY s.captured_at DESC LIMIT 1), "
+                "(SELECT s.error_summary FROM device_config_snapshots s "
+                " WHERE s.tenant_id=d.tenant_id AND s.device_address=d.address "
+                " ORDER BY s.captured_at DESC LIMIT 1) "
+                "FROM network_devices d "
+                "WHERE d.tenant_id=%s AND NOT d.deleted "
+                "ORDER BY d.name, d.address",
+                (self.tenant,),
+            ).fetchall()
+
+        items = []
+        for r in devices:
+            addr = r[0]
+            if allowed_addresses is not None and addr not in allowed_addresses:
+                continue
+            items.append(
+                {
+                    "address": addr,
+                    "name": r[1],
+                    "enabled": bool(r[2]),
+                    "version_count": int(r[3] or 0),
+                    "last_captured_at": r[4].isoformat() if r[4] else None,
+                    "last_status": r[5] or "never",
+                    "last_trigger": r[6] or "",
+                    "last_changed_by": r[7] or "",
+                    "lines_added": int(r[8] or 0),
+                    "lines_removed": int(r[9] or 0),
+                    "error_summary": r[10] or "",
+                }
+            )
+        return {"devices": items, "settings": self.get_settings()}
+
+    def list_snapshots(
+        self, device_address: str, *, allowed_addresses=None, limit: int = 50
+    ) -> dict:
+        addr = str(ipaddress.IPv4Address(device_address))
+        if allowed_addresses is not None and addr not in allowed_addresses:
+            raise PermissionError("device outside scope")
+        bound = max(1, min(200, int(limit)))
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT id, device_name, captured_at, trigger_source, triggered_by, "
+                "status, error_summary, config_sha256, line_count, lines_added, lines_removed "
+                "FROM device_config_snapshots "
+                "WHERE tenant_id=%s AND device_address=%s::inet "
+                "ORDER BY captured_at DESC LIMIT %s",
+                (self.tenant, addr, bound),
+            ).fetchall()
+        return {
+            "device": addr,
+            "snapshots": [
+                {
+                    "id": str(r[0]),
+                    "device_name": r[1],
+                    "captured_at": r[2].isoformat(),
+                    "trigger_source": r[3],
+                    "triggered_by": r[4],
+                    "status": r[5],
+                    "error_summary": r[6],
+                    "config_sha256": r[7],
+                    "line_count": int(r[8]),
+                    "lines_added": int(r[9]),
+                    "lines_removed": int(r[10]),
+                }
+                for r in rows
+            ],
+        }
+
+    def get_diff(
+        self,
+        device_address: str,
+        *,
+        from_id: str | None = None,
+        to_id: str | None = None,
+        allowed_addresses=None,
+    ) -> dict:
+        addr = str(ipaddress.IPv4Address(device_address))
+        if allowed_addresses is not None and addr not in allowed_addresses:
+            raise PermissionError("device outside scope")
+
+        with self.pool.connection() as conn:
+            if to_id:
+                to_row = conn.execute(
+                    "SELECT id, captured_at, triggered_by, trigger_source, config_text, config_sha256, device_name "
+                    "FROM device_config_snapshots "
+                    "WHERE tenant_id=%s AND device_address=%s::inet AND id=%s AND status='ok'",
+                    (self.tenant, addr, UUID(to_id)),
+                ).fetchone()
+            else:
+                to_row = conn.execute(
+                    "SELECT id, captured_at, triggered_by, trigger_source, config_text, config_sha256, device_name "
+                    "FROM device_config_snapshots "
+                    "WHERE tenant_id=%s AND device_address=%s::inet AND status='ok' "
+                    "ORDER BY captured_at DESC LIMIT 1",
+                    (self.tenant, addr),
+                ).fetchone()
+
+            if to_row is None:
+                raise LookupError("no configuration snapshot found")
+
+            if from_id:
+                from_row = conn.execute(
+                    "SELECT id, captured_at, triggered_by, trigger_source, config_text, config_sha256 "
+                    "FROM device_config_snapshots "
+                    "WHERE tenant_id=%s AND device_address=%s::inet AND id=%s AND status='ok'",
+                    (self.tenant, addr, UUID(from_id)),
+                ).fetchone()
+            else:
+                from_row = conn.execute(
+                    "SELECT id, captured_at, triggered_by, trigger_source, config_text, config_sha256 "
+                    "FROM device_config_snapshots "
+                    "WHERE tenant_id=%s AND device_address=%s::inet AND status='ok' AND captured_at < %s "
+                    "ORDER BY captured_at DESC LIMIT 1",
+                    (self.tenant, addr, to_row[1]),
+                ).fetchone()
+
+        old_text = from_row[4] if from_row else ""
+        new_text = to_row[4]
+        diff = compute_config_diff(old_text, new_text)
+        return {
+            "device": addr,
+            "device_name": to_row[6],
+            "from": (
+                {
+                    "id": str(from_row[0]),
+                    "captured_at": from_row[1].isoformat(),
+                    "triggered_by": from_row[2],
+                    "trigger_source": from_row[3],
+                    "config_sha256": from_row[5],
+                }
+                if from_row
+                else None
+            ),
+            "to": {
+                "id": str(to_row[0]),
+                "captured_at": to_row[1].isoformat(),
+                "triggered_by": to_row[2],
+                "trigger_source": to_row[3],
+                "config_sha256": to_row[5],
+            },
+            "config_text": new_text,
+            "diff": diff,
+        }
+
+    def backup_device(
+        self,
+        device_address: str,
+        *,
+        trigger_source: str = "manual",
+        triggered_by: str = "admin",
+        actor: str | None = None,
+        allowed_addresses=None,
+        fetcher=None,
+    ) -> dict:
+        addr = str(ipaddress.IPv4Address(device_address))
+        if allowed_addresses is not None and addr not in allowed_addresses:
+            raise PermissionError("device outside scope")
+        if trigger_source not in ("manual", "scheduled", "accounting_change"):
+            raise ValueError("invalid trigger source")
+
+        creds = self._load_runtime_credentials()
+        with self.pool.connection() as conn:
+            dev = conn.execute(
+                "SELECT name, enabled FROM network_devices "
+                "WHERE tenant_id=%s AND address=%s::inet AND NOT deleted",
+                (self.tenant, addr),
+            ).fetchone()
+            if dev is None:
+                raise LookupError("unknown device")
+            device_name = dev[0]
+            prev = conn.execute(
+                "SELECT config_sha256, config_text FROM device_config_snapshots "
+                "WHERE tenant_id=%s AND device_address=%s::inet AND status='ok' "
+                "ORDER BY captured_at DESC LIMIT 1",
+                (self.tenant, addr),
+            ).fetchone()
+
+        pull = fetcher or self._fetcher
+        snap_id = uuid4()
+        try:
+            raw = pull(
+                addr,
+                creds["ssh_username"],
+                creds["ssh_password"],
+                port=creds["ssh_port"],
+                vendor=creds["vendor_profile"],
+                enable_password=creds["enable_password"],
+            )
+            stored = (
+                redact_switch_config(raw)
+                if creds["redact_secrets"]
+                else raw.replace("\r\n", "\n")
+            )
+            digest = config_sha256(stored)
+            line_count = len(stored.splitlines()) if stored else 0
+            if prev is not None and prev[0] == digest:
+                status = "unchanged"
+                added, removed = 0, 0
+                stored_payload = ""
+            else:
+                status = "ok"
+                diff = compute_config_diff(prev[1] if prev else "", stored)
+                added = diff["lines_added"]
+                removed = diff["lines_removed"]
+                stored_payload = stored
+            error_summary = ""
+        except Exception as exc:
+            status = "error"
+            digest = ""
+            line_count = 0
+            added = 0
+            removed = 0
+            stored_payload = ""
+            detail = str(exc).strip()
+            error_summary = (
+                f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
+            )[:240]
+
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                conn.execute(
+                    """
+                    INSERT INTO device_config_snapshots (
+                        id, tenant_id, device_address, device_name,
+                        trigger_source, triggered_by, status, error_summary,
+                        config_sha256, config_text, line_count, lines_added, lines_removed
+                    ) VALUES (%s,%s,%s::inet,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    """,
+                    (
+                        snap_id,
+                        self.tenant,
+                        addr,
+                        device_name,
+                        trigger_source,
+                        str(triggered_by)[:128],
+                        status,
+                        error_summary,
+                        digest,
+                        stored_payload,
+                        line_count,
+                        added,
+                        removed,
+                    ),
+                )
+                # Prune old snapshots beyond retention_count
+                conn.execute(
+                    """
+                    DELETE FROM device_config_snapshots
+                    WHERE tenant_id=%s AND device_address=%s::inet AND id NOT IN (
+                        SELECT id FROM device_config_snapshots
+                        WHERE tenant_id=%s AND device_address=%s::inet
+                        ORDER BY captured_at DESC LIMIT %s
+                    )
+                    """,
+                    (self.tenant, addr, self.tenant, addr, creds["retention_count"]),
+                )
+
+        self._audit.append(
+            source="admin-web" if trigger_source == "manual" else "config-backup",
+            actor=str(actor or triggered_by or "system"),
+            action="config-backup.capture",
+            target=addr,
+            result="success" if status in ("ok", "unchanged") else "error",
+            security_context={
+                "target_name": device_name,
+                "trigger_source": trigger_source,
+                "triggered_by": str(triggered_by)[:128],
+                "status": status,
+                "lines_added": added,
+                "lines_removed": removed,
+            },
+        )
+        return {
+            "id": str(snap_id),
+            "device": addr,
+            "device_name": device_name,
+            "status": status,
+            "error_summary": error_summary,
+            "lines_added": added,
+            "lines_removed": removed,
+            "line_count": line_count,
+        }
+
+    def backup_all(
+        self,
+        *,
+        trigger_source: str = "manual",
+        triggered_by: str = "admin",
+        actor: str | None = None,
+        allowed_addresses=None,
+        fetcher=None,
+    ) -> dict:
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT host(address) FROM network_devices "
+                "WHERE tenant_id=%s AND enabled AND NOT deleted ORDER BY address",
+                (self.tenant,),
+            ).fetchall()
+        results = []
+        for (addr,) in rows:
+            if allowed_addresses is not None and addr not in allowed_addresses:
+                continue
+            results.append(
+                self.backup_device(
+                    addr,
+                    trigger_source=trigger_source,
+                    triggered_by=triggered_by,
+                    actor=actor,
+                    allowed_addresses=allowed_addresses,
+                    fetcher=fetcher,
+                )
+            )
+        return {"results": results, "count": len(results)}
+
+    def poll_accounting_changes(self, *, fetcher=None) -> list[dict]:
+        """Inspect recent TACACS+ accounting records and auto-backup changed switches."""
+        creds = self._load_runtime_credentials()
+        if not creds["enabled"] or not creds["auto_on_change"]:
+            return []
+        if not creds["ssh_username"] or not creds["ssh_password"]:
+            return []
+
+        now = datetime.now(timezone.utc)
+        since = self._last_acct_time or now
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT occurred_at, username, device_id, arguments "
+                "FROM accounting_records "
+                "WHERE tenant_id=%s AND occurred_at > %s "
+                "ORDER BY occurred_at ASC LIMIT 200",
+                (self.tenant, since),
+            ).fetchall()
+        self._last_acct_time = now
+        if not rows:
+            return []
+
+        to_backup: dict[str, str] = {}
+        for occurred_at, username, device_id, arguments in rows:
+            if occurred_at and (
+                self._last_acct_time is None or occurred_at > self._last_acct_time
+            ):
+                self._last_acct_time = occurred_at
+            if is_config_change_command(arguments):
+                try:
+                    ip = str(ipaddress.IPv4Address(str(device_id).strip()))
+                except ValueError:
+                    continue
+                to_backup[ip] = str(username or "tacacs-user")
+
+        outcomes = []
+        for ip, user in to_backup.items():
+            try:
+                outcomes.append(
+                    self.backup_device(
+                        ip,
+                        trigger_source="accounting_change",
+                        triggered_by=user,
+                        fetcher=fetcher,
+                    )
+                )
+            except Exception as exc:
+                LOG.warning(
+                    "Auto-backup on accounting change failed for %s: %s", ip, exc
+                )
+        return outcomes
+
+    def start_background_worker(self) -> None:
+        """Start lightweight background daemon for event-driven + daily backups."""
+        if self._worker_thread is not None and self._worker_thread.is_alive():
+            return
+        self._last_acct_time = datetime.now(timezone.utc)
+
+        def _loop():
+            while not self._stop_event.wait(30.0):
+                try:
+                    self.poll_accounting_changes()
+                    creds = self._load_runtime_credentials()
+                    if (
+                        creds["enabled"]
+                        and creds["ssh_username"]
+                        and creds["ssh_password"]
+                    ):
+                        # Simple daily cron hour check (UTC+07:00)
+                        parts = creds["schedule_cron"].split()
+                        if (
+                            len(parts) == 5
+                            and parts[0].isdigit()
+                            and parts[1].isdigit()
+                        ):
+                            now_vn = datetime.fromtimestamp(
+                                time.time() + 7 * 3600, timezone.utc
+                            )
+                            today_key = now_vn.strftime("%Y-%m-%d")
+                            if (
+                                self._last_sched_day != today_key
+                                and now_vn.hour == int(parts[1])
+                                and now_vn.minute >= int(parts[0])
+                            ):
+                                self._last_sched_day = today_key
+                                self.backup_all(
+                                    trigger_source="scheduled",
+                                    triggered_by="scheduler",
+                                )
+                except Exception as exc:
+                    LOG.debug("Config backup worker cycle skipped: %s", exc)
+
+        self._worker_thread = threading.Thread(
+            target=_loop, name="tnac-config-backup", daemon=True
+        )
+        self._worker_thread.start()

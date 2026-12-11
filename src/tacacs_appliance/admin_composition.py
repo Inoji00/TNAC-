@@ -101,10 +101,14 @@ def build_admin_api(
     from .web_admin_rbac import WebAdminRbac
 
     devices = None
+    config_backups = None
     if device_registry_key_file is not None:
+        from .config_backup import ConfigBackupService
         from .device_registry import DeviceRegistry
 
         devices = DeviceRegistry(pool, tenant, read_secret(device_registry_key_file))
+        config_backups = ConfigBackupService(devices)
+        config_backups.start_background_worker()
     return AdminApi(
         sessions,
         permissions,
@@ -130,4 +134,5 @@ def build_admin_api(
         web_audit=audit.append,
         alerts=AlertStorage(),
         web_rbac=WebAdminRbac(pool, tenant),
+        config_backups=config_backups,
     )

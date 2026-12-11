@@ -91,6 +91,7 @@ class AdminApi:
         web_audit=None,
         alerts=None,
         web_rbac=None,
+        config_backups=None,
     ):
         from urllib.parse import urlsplit
 
@@ -110,6 +111,7 @@ class AdminApi:
         self._sessions, self._permissions = sessions, permissions
         self._device_operator = device_operator
         self._web_rbac = web_rbac
+        self._config_backups = config_backups
         if type(password_only) is not bool or (
             password_only
             and origin
@@ -326,7 +328,9 @@ class AdminApi:
                 and method == "GET"
                 and self._dashboard is not None
             ):
-                allowed_web, _, _, _ = self._web_gate(user_id, "overview.view")
+                allowed_web, profile, _, allowed_ips = self._web_gate(
+                    user_id, "overview.view"
+                )
                 if not allowed_web or not self._permissions(user_id, "audit.read"):
                     return respond("403 Forbidden", {"error": "permission denied"})
                 qs = environ.get("QUERY_STRING", "")
@@ -341,11 +345,15 @@ class AdminApi:
                         return respond("400 Bad Request", {"error": "unexpected query"})
                     dash_window = params["window"][0]
                 try:
-                    payload = (
-                        self._dashboard.read(user_id)
-                        if dash_window == "24h"
-                        else self._dashboard.read(user_id, window=dash_window)
-                    )
+                    can_view_audit = profile is None or profile.has("logs.audit.view")
+                    dash_kwargs = {}
+                    if dash_window != "24h":
+                        dash_kwargs["window"] = dash_window
+                    if allowed_ips is not None:
+                        dash_kwargs["allowed_addresses"] = allowed_ips
+                    if not can_view_audit:
+                        dash_kwargs["include_recent"] = False
+                    payload = self._dashboard.read(user_id, **dash_kwargs)
                     return respond("200 OK", payload)
                 except PermissionError:
                     return respond("403 Forbidden", {"error": "permission denied"})
@@ -430,6 +438,12 @@ class AdminApi:
                 and (path == "/api/policies" or path.startswith("/api/policies/"))
             ):
                 return self._handle_policies(environ, path, user_id, respond)
+            if self._config_backups is not None and path.startswith(
+                "/api/config-backups/"
+            ):
+                return self._handle_config_backups(
+                    environ, method, path, user_id, respond
+                )
             if path == "/api/logout" and method == "POST":
                 self._sessions.revoke(token)
                 self._record_web_access(environ, "web.logout", "success", actor=user_id)
@@ -1293,3 +1307,115 @@ class AdminApi:
             return respond("403 Forbidden", {"error": "permission denied"})
         except (ValueError, KeyError, UnicodeError):
             return respond("400 Bad Request", {"error": "invalid policy request"})
+
+    def _handle_config_backups(self, environ, method, path, user_id, respond):
+        qs = parse_qs(environ.get("QUERY_STRING", ""), keep_blank_values=True)
+        try:
+            if path == "/api/config-backups/settings":
+                if method == "GET":
+                    allowed_web, _, _, _ = self._web_gate(user_id, "network.view")
+                    if not allowed_web or not self._permissions(
+                        user_id, "console.read"
+                    ):
+                        return respond("403 Forbidden", {"error": "permission denied"})
+                    return respond("200 OK", self._config_backups.get_settings())
+                if method == "POST":
+                    allowed_web, _, _, _ = self._web_gate(user_id, "network.manage")
+                    if not allowed_web or not self._permissions(
+                        user_id, "console.read"
+                    ):
+                        return respond("403 Forbidden", {"error": "permission denied"})
+                    payload = _read_json(environ, 8192)
+                    return respond(
+                        "200 OK",
+                        self._config_backups.save_settings(user_id, payload),
+                    )
+                return respond(
+                    "405 Method Not Allowed", {"error": "method not allowed"}
+                )
+
+            if path == "/api/config-backups/devices" and method == "GET":
+                allowed_web, _, _, allowed_addrs = self._web_gate(
+                    user_id, "network.view"
+                )
+                if not allowed_web or not self._permissions(user_id, "console.read"):
+                    return respond("403 Forbidden", {"error": "permission denied"})
+                return respond(
+                    "200 OK",
+                    self._config_backups.list_devices(allowed_addresses=allowed_addrs),
+                )
+
+            if path == "/api/config-backups/snapshots" and method == "GET":
+                allowed_web, _, _, allowed_addrs = self._web_gate(
+                    user_id, "network.view"
+                )
+                if not allowed_web or not self._permissions(user_id, "console.read"):
+                    return respond("403 Forbidden", {"error": "permission denied"})
+                device = (qs.get("device") or [""])[0]
+                limit = int((qs.get("limit") or ["50"])[0])
+                return respond(
+                    "200 OK",
+                    self._config_backups.list_snapshots(
+                        device, allowed_addresses=allowed_addrs, limit=limit
+                    ),
+                )
+
+            if path == "/api/config-backups/diff" and method == "GET":
+                allowed_web, _, _, allowed_addrs = self._web_gate(
+                    user_id, "network.view"
+                )
+                if not allowed_web or not self._permissions(user_id, "console.read"):
+                    return respond("403 Forbidden", {"error": "permission denied"})
+                device = (qs.get("device") or [""])[0]
+                from_id = (qs.get("from") or [None])[0] or None
+                to_id = (qs.get("to") or [None])[0] or None
+                return respond(
+                    "200 OK",
+                    self._config_backups.get_diff(
+                        device,
+                        from_id=from_id,
+                        to_id=to_id,
+                        allowed_addresses=allowed_addrs,
+                    ),
+                )
+
+            if path == "/api/config-backups/run" and method == "POST":
+                allowed_web, _, _, allowed_addrs = self._web_gate(
+                    user_id, "network.manage"
+                )
+                if not allowed_web or not self._permissions(user_id, "console.read"):
+                    return respond("403 Forbidden", {"error": "permission denied"})
+                payload = _read_json(environ, 4096)
+                if not isinstance(payload, dict):
+                    raise ValueError("invalid backup trigger")
+                if payload.get("all"):
+                    return respond(
+                        "200 OK",
+                        self._config_backups.backup_all(
+                            trigger_source="manual",
+                            triggered_by="admin",
+                            actor=user_id,
+                            allowed_addresses=allowed_addrs,
+                        ),
+                    )
+                device = str(payload.get("device") or "").strip()
+                if not device:
+                    raise ValueError("device address required")
+                return respond(
+                    "200 OK",
+                    self._config_backups.backup_device(
+                        device,
+                        trigger_source="manual",
+                        triggered_by="admin",
+                        actor=user_id,
+                        allowed_addresses=allowed_addrs,
+                    ),
+                )
+
+            return respond("404 Not Found", {"error": "not found"})
+        except PermissionError:
+            return respond("403 Forbidden", {"error": "permission denied"})
+        except LookupError as exc:
+            return respond("404 Not Found", {"error": str(exc)})
+        except (ValueError, KeyError, TypeError, UnicodeError) as exc:
+            return respond("400 Bad Request", {"error": str(exc)})

@@ -48,3 +48,42 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(summary,dict(total=12,users=8,source_ips=3))
         self.assertEqual([row['count'] for row in rows],[5,2])
         self.assertIsNone(rows[1]['username'])
+
+    def test_device_scoped_dashboard_filters_queries_and_hides_recent_when_audit_disabled(self):
+        pool=MagicMock();connection=pool.connection.return_value.__enter__.return_value
+        now=datetime(2026,11,4,12,tzinfo=timezone.utc)
+        values=[
+            None,
+            (1,),
+            (now,),
+            (4,3,1),
+            (2,),
+            (1,1,0),
+            [('active',1)],
+            [(now.replace(tzinfo=None),'aaa.authentication','pass',3)],
+            [(now.date(),3,0)],
+            [(None,None,None,None,0,0,0)],
+            [(None,3,0,1,1)],
+            [],
+            [('lab-user',3)],
+            [(now,'10.1.0.1','pass','aaa.authentication','lab-user')],
+        ]
+        scoped_queries=[]
+        def execute(query,params=None):
+            if params is not None and len(params)==2 and params[1]==['10.1.0.1']:
+                scoped_queries.append(query)
+            result=MagicMock();value=values.pop(0)
+            result.fetchone.return_value=value;result.fetchall.return_value=value
+            return result
+        connection.execute.side_effect=execute
+        data=AdminDashboard(pool,TENANT).read(
+            ACTOR, allowed_addresses={'10.1.0.1'}, include_recent=False
+        )
+        self.assertEqual(data['inventory']['devices'],1)
+        self.assertEqual(data['recent'],[])
+        self.assertEqual(len(scoped_queries),8)
+        self.assertEqual(values,[])
+        self.assertEqual(
+            read_failed_auth(connection,TENANT,allowed_addresses=set()),
+            ([],dict(total=0,users=0,source_ips=0)),
+        )

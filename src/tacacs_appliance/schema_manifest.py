@@ -41,6 +41,7 @@ EXPECTED_MIGRATIONS = {
     "038_web_administrators.sql": "21d5939db31c8fecb2c449cf76a3db7f80b74242a5995daa484684a6b8e507b3",
     "039_device_access_groups.sql": "4bce1115520defb4525bebd4e124abe5efb4af7bf201f7edd42c5451da48c4b5",
     "040_web_admin_rbac.sql": "00c376b8990ece1803a93bc464ec2dad2e22b57fd71ebe82782cd1ebeb17531d",
+    "041_config_backups.sql": "49b1f79e78aa3c322f855f2f37176da0cc7d3bceb6796ba408625aa4cc1e5738",
 }
 
 

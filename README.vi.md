@@ -1,20 +1,20 @@
-# TNAC+ v1.5.0
+# TNAC+ v1.6.0
 
 [English](README.md) · **Tiếng Việt**
 
 [Giấy phép MIT](LICENSE) · [Sử dụng có trách nhiệm và miễn trừ trách nhiệm](DISCLAIMER.vi.md)
 
-TNAC+ giúp kỹ sư mạng quản lý quyền truy cập thiết bị, theo dõi phiên quản trị và tìm sự kiện Syslog từ một Web console. Người vận hành có thể gửi cảnh báo đến Slack hoặc Mattermost.
+TNAC+ giúp kỹ sư mạng quản lý quyền truy cập thiết bị, tự động sao lưu & so sánh cấu hình switch, theo dõi phiên quản trị và tìm sự kiện Syslog từ một Web console. Người vận hành có thể gửi cảnh báo đến Slack hoặc Mattermost.
 
 **[Báo cáo Pentest Artex & Bảo mật](ARTEX-PENTEST.vi.md)** · **[Kiểm chứng bảo mật](SECURITY-VALIDATION.vi.md)** · [Kết quả CI theo commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Chạy lại kiểm thử và quét image](TESTING.vi.md)
 
 > [!TIP]
-> **Đã kiểm chứng bảo mật & Pentest [ARTEX](https://github.com/BaaRai/ARTEX) (`v1.5.0`):** Đánh giá bằng **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (hệ thống AI autonomous penetration testing self-hosted chạy Gitleaks, Semgrep, Trivy) và kiểm thử PostgreSQL thật — **0 lỗ hổng khai thác**, **0 bí mật bị lộ**, **0 Critical / 0 High CVE** (`tnac-postgres`: 0 CVE ở mọi mức độ). Xem báo cáo chi tiết và lộ trình bảo mật tại **[ARTEX-PENTEST.vi.md](ARTEX-PENTEST.vi.md)**.
+> **Đã kiểm chứng bảo mật & Pentest [ARTEX](https://github.com/BaaRai/ARTEX) (`v1.5+`):** Đánh giá bằng **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (hệ thống AI autonomous penetration testing self-hosted chạy Gitleaks, Semgrep, Trivy) và kiểm thử PostgreSQL thật — **0 lỗ hổng khai thác**, **0 bí mật bị lộ**, **0 Critical / 0 High CVE** (`tnac-postgres`: 0 CVE ở mọi mức độ). Xem báo cáo chi tiết và lộ trình bảo mật tại **[ARTEX-PENTEST.vi.md](ARTEX-PENTEST.vi.md)**.
 
-### Điểm mới trên v1.5.0
-- **Phân quyền Web Console chi tiết & Phạm vi thiết bị (`040_web_admin_rbac.sql`):** Mô hình 1 tài khoản dùng chung cho cả SSH vào switch và tùy chọn đăng nhập Web Console (`Admin`, `Read-Only`, `Custom`), phân quyền từng tính năng và giới hạn tầm nhìn theo Nhóm thiết bị / IP thiết bị trên toàn bộ Devices, Device Groups, AAA Logs, Accounting và Device Syslog.
-- **Giao diện Neumorphism Soft UI hoàn chỉnh (Light & Dark Mode):** Overview Dashboard không đường kẻ với `AAA activity` & `Top failed auth` đồng bộ theo mốc `24h / 7d / 30d`, sidebar liền mạch đóng/mở mượt, chuẩn hóa toàn bộ trang danh sách (Compact mặc định, chip KPI lọc nhanh tương phản cao), trang Alerts gọn 1 màn hình, màn hình Login nơ-ron động và hộp thoại Connection guide 1 dòng liền mạch.
-- **Tối ưu hiệu năng & Bảo mật:** Loại bỏ toàn bộ `innerHTML` động và mã thừa, tách canvas nền Login ra ngoài React `#root` & debounce `MutationObserver` giúp chuyển trang sau đăng nhập mượt tức thì, và khóa allowlist chặt cho `/api/dashboard?window=24h|7d|30d`.
+### Điểm mới trên v1.6.0
+- **Tự động Sao lưu & So sánh Cấu hình Switch (`041_config_backups.sql`):** Tự động SSH kéo `running-config` theo lịch hằng ngày hoặc ngay khi TACACS+ Command Accounting ghi nhận lệnh đổi cấu hình (`configure terminal`, `write memory`, `commit`) gắn kèm tên người thao tác, mã hóa tài khoản SSH bằng AES-256-GCM, tự động ẩn mật khẩu/khóa nhạy cảm (`<REDACTED>`), chống trùng SHA-256 và tích hợp trình xem Diff `+`/`-` & tải `.cfg`.
+- **Khóa chặt Device Scope RBAC xuyên suốt toàn hệ thống:** Tài khoản giới hạn phạm vi thiết bị được lọc đồng bộ trên cả **Overview Dashboard**, **Devices**, **Device Groups**, **Config Backups**, **AAA Logs**, **Accounting**, **Reports** và **Device Syslog**.
+- **Giao diện Neumorphism Soft UI hoàn chỉnh (Light & Dark Mode):** Overview Dashboard không đường kẻ với `AAA activity` & `Top failed auth` đồng bộ theo mốc `24h / 7d / 30d`, sidebar liền mạch đóng/mở mượt và bảng danh sách Compact đồng nhất.
 
 > [!IMPORTANT]
 > **Đã kiểm chứng trên switch Cisco.** TNAC+ đã được thử trên Cisco Catalyst trong lab với đăng nhập TACACS+, cấp quyền EXEC, ghi log phiên và lệnh, và thu Syslog vận hành. Khả năng tương thích phụ thuộc model, hệ điều hành, firmware và cấu hình switch.

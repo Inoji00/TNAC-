@@ -2,6 +2,13 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.6.0 — 2026-12-11
+
+- Add **Switch Configuration Auto-Backup & Diff** (`041_config_backups.sql` + `scripts/update_config_backups.py`): scheduled daily SSH running-config pulls, automatic on-change capture triggered by TACACS+ command accounting (`configure terminal`, `write memory`, `copy running-config startup-config`, `commit`) with operator attribution, AES-256-GCM encrypted SSH credentials, automatic secret redaction (`<REDACTED>`), volatile-header SHA-256 deduplication, and retention pruning.
+- Add **Network Devices → Config Backups** console view: KPI filter chips, per-device manual backup, global Backup Settings modal (`Cisco IOS / IOS-XE`, `Aruba OS-CX`, `FortiGate`, `Generic`), and a **Config History & Diff** viewer with side-by-side line numbers, unified `+`/`-` diff, Full Config tab, Copy, and `.cfg` Download.
+- Fix Cisco Catalyst IOS single-channel SSH PTY capture (`terminal length 0` + `--More--` handling on channel 0) and verified full running-config capture on lab Cisco Catalyst 2960X switches.
+- Extend **Device Scope RBAC** to the **Overview Dashboard** (`/api/dashboard`): device-scoped administrators now see KPI metrics, `24h / 7d / 30d` AAA Activity, Top Failed Auth, and Inventory filtered strictly to their permitted devices, while global Administrative changes are hidden when `logs.audit.view` is not granted.
+
 ## v1.5.0 — 2026-12-10
 
 - Add **Granular Web Console RBAC & Device Scope** (`040_web_admin_rbac.sql` + `scripts/update_web_admin_rbac.py`): unified single-account model for both TACACS+ device SSH login and optional Web Console access (`Admin`, `Read-Only`, `Custom`), per-module feature permissions, and Device Group / Device IP visibility scoping across Devices, Device Groups, AAA Logs, Accounting, and Device Syslog.

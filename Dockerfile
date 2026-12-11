@@ -2,7 +2,7 @@ ARG PYTHON_IMAGE=python:3.12-alpine3.23
 FROM ${PYTHON_IMAGE} AS build
 WORKDIR /build
 RUN pip install --no-cache-dir --prefix=/install --only-binary=:all: \
-        'argon2-cffi>=23.1,<26' 'psycopg[binary,pool]>=3.2,<4' 'cryptography>=46,<51'
+        'argon2-cffi>=23.1,<26' 'psycopg[binary,pool]>=3.2,<4' 'cryptography>=46,<51' 'asyncssh>=2.20,<3'
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY migrations ./migrations

@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.6.0 — 11/12/2026
+
+- Bổ sung **Tự động Sao lưu & So sánh Cấu hình Switch (Config Auto-Backup & Diff)** (`041_config_backups.sql` + `scripts/update_config_backups.py`): tự động SSH kéo `running-config` theo lịch hằng ngày hoặc tự động chụp ngay khi TACACS+ Command Accounting ghi nhận thao tác đổi cấu hình (`configure terminal`, `write memory`, `copy running-config startup-config`, `commit`) kèm tên tài khoản vừa thao tác, mã hóa thông tin đăng nhập SSH bằng AES-256-GCM, tự động ẩn khóa/mật khẩu nhạy cảm (`<REDACTED>`), chống trùng bản lưu bằng SHA-256 và tự động dọn phiên bản cũ theo giới hạn lưu trữ.
+- Bổ sung trang **Network Devices → Config Backups** trên Web Console: chip KPI lọc nhanh, nút Backup từng thiết bị / toàn bộ, hộp thoại Backup Settings (`Cisco IOS / IOS-XE`, `Aruba OS-CX`, `FortiGate`, `Generic`) và trình xem **Config History & Diff** hiển thị dòng thêm/xóa (`+`/`-`), xem Full Config, Copy và tải file `.cfg`.
+- Tối ưu phiên PTY SSH đơn kênh cho Cisco Catalyst IOS (`terminal length 0` + xử lý `--More--` trực tiếp trên channel 0), đã kiểm chứng kéo trọn vẹn `running-config` trên switch Cisco Catalyst 2960X thực tế.
+- Mở rộng **Device Scope RBAC** cho **Overview Dashboard** (`/api/dashboard`): quản trị viên bị giới hạn phạm vi thiết bị chỉ thấy các chỉ số KPI, biểu đồ `AAA Activity (24h / 7d / 30d)`, `Top Failed Auth` và `Inventory` của đúng thiết bị được cấp quyền; đồng thời tự động ẩn bảng `Administrative changes` toàn cục nếu không có quyền `logs.audit.view`.
+
 ## v1.5.0 — 10/12/2026
 
 - Bổ sung **Phân quyền Web Console chi tiết & Phạm vi thiết bị** (`040_web_admin_rbac.sql` + `scripts/update_web_admin_rbac.py`): mô hình 1 tài khoản dùng chung cho cả SSH thiết bị (TACACS+) và tùy chọn đăng nhập Web Console (`Admin`, `Read-Only`, `Custom`), phân quyền từng tính năng và giới hạn tầm nhìn theo Nhóm thiết bị / IP thiết bị trên Devices, Device Groups, AAA Logs, Accounting và Device Syslog.

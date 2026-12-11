@@ -1,20 +1,20 @@
-# TNAC+ v1.5.0
+# TNAC+ v1.6.0
 
 **English** · [Tiếng Việt](README.vi.md)
 
 [MIT License](LICENSE) · [Responsible use and disclaimer](DISCLAIMER.md)
 
-TNAC+ gives network engineers a web console to manage device access, review administrator sessions and search operational Syslog. Operators can send alerts to Slack or Mattermost.
+TNAC+ gives network engineers a web console to manage device access, back up and diff switch configurations, review administrator sessions and search operational Syslog. Operators can send alerts to Slack or Mattermost.
 
 **[Artex Pentest & Security Assurance](ARTEX-PENTEST.md)** · **[Security validation](SECURITY-VALIDATION.md)** · [CI results by commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Reproduce tests and image scans](TESTING.md)
 
 > [!TIP]
-> **Security & [ARTEX](https://github.com/BaaRai/ARTEX) Pentest Verified (`v1.5.0`):** Evaluated with **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (self-hosted AI autonomous penetration testing system running Gitleaks, Semgrep, and Trivy) and verified with real PostgreSQL regression tests — **0 exploitable vulnerabilities**, **0 leaked secrets**, **0 Critical / 0 High CVEs** (`tnac-postgres`: 0 CVEs across all severities). See the dedicated report and security roadmap in **[ARTEX-PENTEST.md](ARTEX-PENTEST.md)**.
+> **Security & [ARTEX](https://github.com/BaaRai/ARTEX) Pentest Verified (`v1.5+`):** Evaluated with **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (self-hosted AI autonomous penetration testing system running Gitleaks, Semgrep, and Trivy) and verified with real PostgreSQL regression tests — **0 exploitable vulnerabilities**, **0 leaked secrets**, **0 Critical / 0 High CVEs** (`tnac-postgres`: 0 CVEs across all severities). See the dedicated report and security roadmap in **[ARTEX-PENTEST.md](ARTEX-PENTEST.md)**.
 
-### What's New in v1.5.0
-- **Granular Web Console RBAC & Device Scope (`040_web_admin_rbac.sql`):** Single-account identity model for both TACACS+ switch login and optional Web Console access (`Admin`, `Read-Only`, `Custom`), per-module feature permissions, and Device Group / Device IP visibility scoping across Devices, Device Groups, AAA Logs, Accounting, and Device Syslog.
-- **Custom Neumorphism Soft UI (Light & Dark Mode):** Line-free Overview Dashboard with `24h / 7d / 30d` synchronized AAA Activity and Top Failed Auth, seamless animated accordion sidebar, unified compact enterprise list pages with clickable KPI filter chips, redesigned single-page Alerts console, neural-network Login screen, and single-line CLI Connection guide.
-- **Performance & Security Hardening:** Eliminated dynamic `innerHTML` sinks, isolated login canvas outside React `#root`, debounced DOM observers for instant post-login navigation, and enforced strict allowlist validation on `/api/dashboard?window=24h|7d|30d`.
+### What's New in v1.6.0
+- **Switch Config Auto-Backup & Diff (`041_config_backups.sql`):** Scheduled daily SSH backups and automatic on-change snapshots triggered by TACACS+ command accounting (`configure terminal`, `write memory`, `commit`) with operator attribution, AES-256-GCM encrypted SSH credentials, automatic `<REDACTED>` secret masking, SHA-256 deduplication, and an interactive `+`/`-` Diff & `.cfg` viewer.
+- **Full End-to-End Device Scope RBAC:** Device-scoped Web Console accounts are now strictly filtered across **Overview Dashboard**, **Devices**, **Device Groups**, **Config Backups**, **AAA Logs**, **Accounting**, **Reports**, and **Device Syslog**.
+- **Custom Neumorphism Soft UI (Light & Dark Mode):** Line-free Overview Dashboard with `24h / 7d / 30d` synchronized AAA Activity and Top Failed Auth, seamless animated accordion sidebar, and unified compact enterprise list pages.
 
 > [!IMPORTANT]
 > **Cisco switch integration verified.** TNAC+ has been tested on a Cisco Catalyst 2960X in the lab for TACACS+ sign-in, EXEC authorization, session and command accounting, and receipt of operational Syslog. Compatibility depends on the switch model, OS, firmware and configuration.
