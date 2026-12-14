@@ -1367,17 +1367,19 @@ class PostgresIntegrationTests(unittest.TestCase):
             HostKeyMismatchError,
             host_key_matches,
         )
+        from tacacs_appliance.device_registry import DeviceRegistry
 
         tenant, actor = self.provision()
         key = b"\x55" * 32
         with self.pool.connection() as connection:
             connection.execute(
-                "INSERT INTO network_devices(tenant_id,address,name,enabled) VALUES (%s,'192.0.2.60','SW-BAK',true)",
+                "INSERT INTO network_devices(tenant_id,address,name,enabled,shell_group,privilege) "
+                "VALUES (%s,'192.0.2.60','SW-BAK',true,'',0)",
                 (tenant,),
             )
 
         with self.restricted_pool("admin") as admin_pool:
-            registry = PostgresDeviceRegistry(admin_pool, str(tenant), key)
+            registry = DeviceRegistry(admin_pool, str(tenant), key)
             svc = ConfigBackupService(registry)
             saved = svc.save_settings(
                 str(actor),
