@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.6.2 — 14/12/2026
+
+- **Cứng hóa bảo mật chuẩn OWASP & Xóa sạch DOM ẩn:** Bỏ hoàn toàn các khối `<div hidden>` / `<fieldset hidden>` của trang không được chọn hoặc không có quyền khỏi DOM trong `console.js` và `frontend/src/workspace.tsx`; ẩn `ssh_username` tài khoản SSH Privilege 15 khỏi người dùng chỉ xem (`network.view`); chuẩn hóa thông báo lỗi API & SSH chống rò rỉ exception thô (CWE-209); bổ sung đầy đủ `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` và `Permissions-Policy` trên cả `admin_api.py` và `admin_console.py`.
+- **Tinh chỉnh bố cục Sidebar & Tách riêng Device Syslog:** Sắp xếp lại điều hướng theo đúng luồng vận hành (`Overview`, `Network Devices`, `Identity & Access`, `Logs & Monitoring`, tách `Device Syslog` đứng riêng cấp 1, `System Settings` và `Integrations`), bỏ mục thừa `System Health`.
+- **Bổ sung Integrations → Documentation:** Tài liệu hướng dẫn vận hành song ngữ EN/VI gồm 5 tab (Bắt đầu nhanh 5 bước, bộ sinh lệnh CLI động cho Cisco IOS / Aruba OS-CX / FortiGate dùng IP ví dụ chuẩn RFC 5737, Config Backup & SSH TOFU, Slack/Mattermost & Syslog, Phân quyền & Xử lý lỗi nhanh) kèm tìm kiếm tức thì.
+- **Hoàn thiện Song ngữ EN/VI & Chữ `i` hướng dẫn ngắn gọn:** Bổ sung hơn 155 khóa dịch tiếng Việt còn thiếu trên Sidebar, Dashboard, Alerts, Config Backups và gắn nút chữ `i` hướng dẫn 1 câu tại các mục cấu hình trọng yếu.
+- **Dọn kiến trúc Frontend sang TypeScript mô-đun:** Tách `web-admins.js` sang `frontend/src/addons/` (`types.ts`, `info-tip.ts`, `documentation.ts`, `sidebar-enhancer.ts`, `config-backups.ts`, `alerts.ts`, `overview-dashboard.ts`, `web-admins.ts`, `theme-runtime.ts`), đóng gói bằng `npm run build:addons` và kiểm thử tự động trong `frontend/test-addons.mjs`.
+
 ## v1.6.1 — 14/12/2026
 
 - Tăng cường bảo mật **SSH cho Switch Config Backup** (`042_config_backup_hostkeys.sql`): bật xác minh SSH host key theo cơ chế TOFU (`device_ssh_host_keys`) ngay trong bước key exchange trước khi gửi mật khẩu, chặn kết nối với `HostKeyMismatchError` nếu khóa thay đổi, bổ sung API `/api/config-backups/hostkey` và nút **Trust new key** trên giao diện.

@@ -69,7 +69,12 @@ class AdminConsole:
                 ("Content-Length", str(len(content))),
                 ("Cache-Control", "no-store"),
                 ("X-Content-Type-Options", "nosniff"),
+                ("X-Frame-Options", "DENY"),
                 ("Referrer-Policy", "no-referrer"),
+                (
+                    "Permissions-Policy",
+                    "camera=(), microphone=(), geolocation=(), payment=()",
+                ),
                 ("X-Console-Build", self.versions["console.js"][:16]),
                 ("Strict-Transport-Security", "max-age=31536000"),
                 (

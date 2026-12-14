@@ -204,6 +204,12 @@ class AdminApi:
                     ("Content-Length", str(len(encoded))),
                     ("Cache-Control", "no-store"),
                     ("X-Content-Type-Options", "nosniff"),
+                    ("X-Frame-Options", "DENY"),
+                    ("Referrer-Policy", "no-referrer"),
+                    (
+                        "Permissions-Policy",
+                        "camera=(), microphone=(), geolocation=(), payment=()",
+                    ),
                     (
                         "Content-Security-Policy",
                         "default-src 'none'; frame-ancestors 'none'",
@@ -1313,12 +1319,18 @@ class AdminApi:
         try:
             if path == "/api/config-backups/settings":
                 if method == "GET":
-                    allowed_web, _, _, _ = self._web_gate(user_id, "network.view")
+                    allowed_web, profile, _, _ = self._web_gate(user_id, "network.view")
                     if not allowed_web or not self._permissions(
                         user_id, "console.read"
                     ):
                         return respond("403 Forbidden", {"error": "permission denied"})
-                    return respond("200 OK", self._config_backups.get_settings())
+                    can_manage = profile is None or profile.has("network.manage")
+                    return respond(
+                        "200 OK",
+                        self._config_backups.get_settings(
+                            include_credentials_meta=can_manage
+                        ),
+                    )
                 if method == "POST":
                     allowed_web, _, _, _ = self._web_gate(user_id, "network.manage")
                     if not allowed_web or not self._permissions(
@@ -1335,14 +1347,18 @@ class AdminApi:
                 )
 
             if path == "/api/config-backups/devices" and method == "GET":
-                allowed_web, _, _, allowed_addrs = self._web_gate(
+                allowed_web, profile, _, allowed_addrs = self._web_gate(
                     user_id, "network.view"
                 )
                 if not allowed_web or not self._permissions(user_id, "console.read"):
                     return respond("403 Forbidden", {"error": "permission denied"})
+                can_manage = profile is None or profile.has("network.manage")
+                extra = {"include_credentials_meta": False} if not can_manage else {}
                 return respond(
                     "200 OK",
-                    self._config_backups.list_devices(allowed_addresses=allowed_addrs),
+                    self._config_backups.list_devices(
+                        allowed_addresses=allowed_addrs, **extra
+                    ),
                 )
 
             if path == "/api/config-backups/snapshots" and method == "GET":
@@ -1444,7 +1460,7 @@ class AdminApi:
             return respond("404 Not Found", {"error": "not found"})
         except PermissionError:
             return respond("403 Forbidden", {"error": "permission denied"})
-        except LookupError as exc:
-            return respond("404 Not Found", {"error": str(exc)})
-        except (ValueError, KeyError, TypeError, UnicodeError) as exc:
-            return respond("400 Bad Request", {"error": str(exc)})
+        except LookupError:
+            return respond("404 Not Found", {"error": "not found"})
+        except (ValueError, KeyError, TypeError, UnicodeError):
+            return respond("400 Bad Request", {"error": "invalid backup request"})

@@ -289,7 +289,7 @@ export const vi:Record<string,string>={
 "Saved to database. Runtime acknowledgement and switch connectivity have not been verified.":"Đã lưu database. Chưa xác minh runtime đã nhận và switch kết nối thành công.",
 "invalid device query":"Truy vấn thiết bị không hợp lệ","invalid accounting query":"Truy vấn accounting không hợp lệ",
 "Please fill out this field.":"Vui lòng điền trường này.","Please match the requested format.":"Vui lòng nhập đúng định dạng yêu cầu.","Input is too short.":"Nội dung nhập quá ngắn.","Input is too long.":"Nội dung nhập quá dài.","Please enter a valid value.":"Vui lòng nhập giá trị hợp lệ.",
-"not found":"Không tìm thấy","invalid evidence request":"Yêu cầu bằng chứng không hợp lệ",
+"not found":"Không tìm thấy","invalid backup request":"Yêu cầu sao lưu không hợp lệ","invalid evidence request":"Yêu cầu bằng chứng không hợp lệ",
 "On-premises · TACACS+":"Nội bộ · TACACS+","version id":"ID phiên bản","revision":"Bản sửa đổi","state":"Trạng thái","author id":"ID tác giả","approver id":"ID người phê duyệt","success":"thành công","failure":"thất bại","error":"lỗi",
 " — Full privilege":" — Toàn quyền"," Blank keeps the existing secret.":" Để trống để giữ khóa hiện tại.",
 "01 · Draft":"01 · Soạn thảo","02 · Test":"02 · Kiểm thử","03 · Approve":"03 · Phê duyệt","04 · Activate":"04 · Kích hoạt",

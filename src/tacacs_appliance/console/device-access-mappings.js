@@ -212,7 +212,19 @@ globalThis.TnacDeviceAccessMappings = function DeviceAccessConsole({hooks, jsx, 
     const filteredDevices = allDevices.filter(d => !q || (d.name || '').toLowerCase().includes(q) || (d.address || '').toLowerCase().includes(q));
 
     return jsxs('section', {className: 'card', children: [
-      jsx('h2', {children: t('Device access mappings', 'Ánh xạ quyền thiết bị')}),
+      jsxs('h2', {
+        style: {display: 'inline-flex', alignItems: 'center', gap: '8px'},
+        children: [
+          t('Device Permissions', 'Quyền thiết bị'),
+          globalThis.TnacInfoTip && jsx(globalThis.TnacInfoTip, {
+            hooks, jsx, jsxs,
+            text: t(
+              'Maps user groups to EXEC privilege levels (1 = view, 15 = full config). Per-device overrides take priority over group rules.',
+              'Ánh xạ nhóm user sang mức quyền EXEC (1 = xem, 15 = toàn quyền). Ghi đè theo thiết bị luôn ưu tiên cao hơn nhóm.'
+            ),
+          }),
+        ],
+      }),
       jsx('p', {className: 'hint', children: t(
         'Configure EXEC privilege mappings by Device Group, or set per-device overrides when needed.',
         'Cấu hình ánh xạ quyền EXEC theo từng Nhóm thiết bị, hoặc ghi đè riêng cho từng thiết bị khi cần.'
@@ -295,7 +307,7 @@ globalThis.TnacDeviceAccessMappings = function DeviceAccessConsole({hooks, jsx, 
               !readOnly && t('Actions', 'Thao tác'),
             ].filter(Boolean).map(h => jsx('th', {scope: 'col', children: h}, h))})}),
             jsx('tbody', {children: filteredGroups.length === 0
-              ? jsx('tr', {children: jsx('td', {colSpan: readOnly ? 3 : 4, children: t('No device groups yet. Create one under Network Resources → Device Groups.', 'Chưa có nhóm thiết bị. Tạo nhóm tại Tài nguyên mạng → Nhóm thiết bị.')})})
+              ? jsx('tr', {children: jsx('td', {colSpan: readOnly ? 3 : 4, children: t('No device groups yet. Create one under Network Devices → Device Groups.', 'Chưa có nhóm thiết bị. Tạo nhóm tại Thiết bị mạng → Nhóm thiết bị.')})})
               : filteredGroups.map(g => jsxs('tr', {children: [
                   jsx('td', {children: jsx('strong', {children: g.name})}),
                   jsx('td', {children: String((g.devices || []).length)}),
@@ -635,7 +647,16 @@ globalThis.TnacDeviceAccessMappings = function DeviceAccessConsole({hooks, jsx, 
                 jsx('small', {className: 'hint', children: t('When disabled, device is excluded from TACACS+ AAA processing.', 'Khi tắt, thiết bị sẽ bị chặn khỏi mọi yêu cầu TACACS+.')}),
               ]}),
               jsxs('div', {children: [
-                jsx('strong', {style: {display: 'block', marginBottom: '6px'}, children: t('TACACS+ Key', 'Khóa TACACS+')}),
+                jsxs('strong', {
+                  style: {display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px'},
+                  children: [
+                    t('TACACS+ Key', 'Khóa TACACS+'),
+                    globalThis.TnacInfoTip && jsx(globalThis.TnacInfoTip, {
+                      hooks, jsx, jsxs,
+                      text: t('Shared AES-256-GCM encrypted secret inherited by every switch in this group unless overridden.', 'Khóa chia sẻ mã hóa AES-256-GCM dùng chung cho mọi switch trong nhóm (trừ khi có khóa riêng).'),
+                    }),
+                  ],
+                }),
                 keyInputRow({
                   value: newDev.secret,
                   onChange: e => setNewDev({...newDev, secret: e.target.value}),
@@ -756,7 +777,16 @@ globalThis.TnacDeviceAccessMappings = function DeviceAccessConsole({hooks, jsx, 
                 jsx('textarea', {rows: 3, value: desc, maxLength: 256, placeholder: t('Group description (optional)', 'Mô tả nhóm (tùy chọn)'), onChange: e => setDesc(e.target.value)}),
               ]}),
               jsxs('div', {children: [
-                jsx('strong', {style: {display: 'block', marginBottom: '6px'}, children: t('TACACS+ Key', 'Khóa TACACS+')}),
+                jsxs('strong', {
+                  style: {display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '6px'},
+                  children: [
+                    t('TACACS+ Key', 'Khóa TACACS+'),
+                    globalThis.TnacInfoTip && jsx(globalThis.TnacInfoTip, {
+                      hooks, jsx, jsxs,
+                      text: t('Shared AES-256-GCM encrypted secret inherited by every switch in this group unless overridden.', 'Khóa chia sẻ mã hóa AES-256-GCM dùng chung cho mọi switch trong nhóm (trừ khi có khóa riêng).'),
+                    }),
+                  ],
+                }),
                 keyInputRow({
                   value: secret,
                   onChange: e => setSecret(e.target.value),
@@ -806,12 +836,21 @@ globalThis.TnacDeviceAccessMappings = function DeviceAccessConsole({hooks, jsx, 
 
   return jsxs('section', {className: 'card', children: [
     jsxs('div', {style: {display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap'}, children: [
-      jsx('h2', {children: t('Device Groups', 'Nhóm thiết bị')}),
+      jsxs('h2', {
+        style: {display: 'inline-flex', alignItems: 'center', gap: '8px'},
+        children: [
+          t('Device Groups', 'Nhóm thiết bị'),
+          globalThis.TnacInfoTip && jsx(globalThis.TnacInfoTip, {
+            hooks, jsx, jsxs,
+            text: t('Share one encrypted TACACS+ key and EXEC privilege rules across multiple switches.', 'Dùng chung 1 khóa TACACS+ mã hóa và quy tắc quyền EXEC cho nhiều switch.'),
+          }),
+        ],
+      }),
       !readOnly && jsx('button', {type: 'button', onClick: openNewGroup, children: t('+ New Device Group', '+ Tạo nhóm thiết bị')}),
     ]}),
     jsx('p', {className: 'hint', children: t(
-      'Group network devices with a shared encrypted TACACS+ key. Configure EXEC privileges separately under Device Access → Device access mappings.',
-      'Gom thiết bị mạng theo nhóm với khóa TACACS+ dùng chung (mã hóa). Cấu hình quyền EXEC riêng tại Quyền truy cập thiết bị → Ánh xạ quyền thiết bị.'
+      'Group network devices with a shared encrypted TACACS+ key. Configure EXEC privileges separately under Identity & Access → Device Permissions.',
+      'Gom thiết bị mạng theo nhóm với khóa TACACS+ dùng chung (mã hóa). Cấu hình quyền EXEC riêng tại Danh tính & Truy cập → Quyền thiết bị.'
     )}),
     notice && jsx('p', {className: 'tnac-toast', role: 'status', onClick: () => setNotice(''), children: notice}),
     jsxs('table', {children: [

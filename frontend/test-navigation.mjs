@@ -24,7 +24,7 @@ for(const {id,label} of pages){
   if(id==='overview')assert.doesNotMatch(html,/class="card quick-setup"/);
   assert.ok(html.includes(`<h1 tabindex="-1">${label.replaceAll('&','&amp;')}`));
   assert.ok(html.includes(`<div><section data-page="${id}">`),`Current page hidden: ${id}`);
-  for(const other of pages.filter(page=>page.id!==id))assert.ok(html.includes(`<div hidden=""><section data-page="${other.id}">`),`Other page visible: ${other.id}`);
+  for(const other of pages.filter(page=>page.id!==id))assert.ok(!html.includes(`data-page="${other.id}"`),`Other page leaked into DOM: ${other.id}`);
 }
 delete globalThis.window;
 console.log('Independent page routes, bilingual labels, selected page isolation and invalid-link fallback verified.');

@@ -470,6 +470,30 @@ def fetch_device_config(
     )
 
 
+def _safe_backup_error(exc: Exception) -> str:
+    """Map SSH/runtime exceptions to fixed, non-leaking summaries (OWASP CWE-209)."""
+    if isinstance(exc, HostKeyMismatchError):
+        return "HostKeyMismatchError: SSH host key changed; verify the switch and use Trust new key"
+    if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
+        return "TimeoutError: SSH connection timed out"
+    if isinstance(exc, ValueError):
+        return "SSH backup credentials are not configured"
+    if isinstance(exc, ConnectionRefusedError):
+        return "SSH connection refused on target port"
+    if isinstance(exc, OSError):
+        return "SSH network connection failed"
+    name = type(exc).__name__
+    if name in ("PermissionDenied", "PasswordChangeRequired"):
+        return "SSH authentication failed"
+    if isinstance(exc, RuntimeError):
+        msg = str(exc)
+        if "privilege 15" in msg:
+            return "Switch rejected 'show running-config' (ensure backup SSH account has privilege 15)"
+        if "empty configuration output" in msg:
+            return "SSH connected but switch returned empty configuration output"
+    return "SSH backup failed"
+
+
 class ConfigBackupService:
     """Tenant-scoped Switch Config Backup, Versioning, and Diff service."""
 
@@ -507,7 +531,7 @@ class ConfigBackupService:
         except (InvalidTag, ValueError, UnicodeDecodeError):
             return ""
 
-    def get_settings(self) -> dict:
+    def get_settings(self, *, include_credentials_meta: bool = True) -> dict:
         with self.pool.connection() as conn:
             row = conn.execute(
                 "SELECT enabled, ssh_username, ssh_password_cipher IS NOT NULL, "
@@ -534,7 +558,7 @@ class ConfigBackupService:
             }
         return {
             "enabled": bool(row[0]),
-            "ssh_username": row[1] or "",
+            "ssh_username": (row[1] or "") if include_credentials_meta else "",
             "has_ssh_password": bool(row[2]),
             "has_enable_password": bool(row[3]),
             "ssh_port": int(row[4]),
@@ -701,7 +725,9 @@ class ConfigBackupService:
             "allow_legacy_ssh": bool(row[12]),
         }
 
-    def list_devices(self, *, allowed_addresses=None) -> dict:
+    def list_devices(
+        self, *, allowed_addresses=None, include_credentials_meta: bool = True
+    ) -> dict:
         with self.pool.connection() as conn:
             devices = conn.execute(
                 "SELECT host(d.address), d.name, d.enabled, "
@@ -754,7 +780,12 @@ class ConfigBackupService:
                     "error_summary": r[10] or "",
                 }
             )
-        return {"devices": items, "settings": self.get_settings()}
+        return {
+            "devices": items,
+            "settings": self.get_settings(
+                include_credentials_meta=include_credentials_meta
+            ),
+        }
 
     def list_snapshots(
         self, device_address: str, *, allowed_addresses=None, limit: int = 50
@@ -993,10 +1024,7 @@ class ConfigBackupService:
             added = 0
             removed = 0
             stored_payload = ""
-            detail = str(exc).strip()
-            error_summary = (
-                f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
-            )[:240]
+            error_summary = _safe_backup_error(exc)
 
         with self.pool.connection() as conn:
             with conn.transaction():

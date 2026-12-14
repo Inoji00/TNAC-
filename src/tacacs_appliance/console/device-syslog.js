@@ -130,11 +130,29 @@
     const headings = [t('Received','Thời điểm nhận'), t('Source IP','IP nguồn'),
       t('Severity','Mức độ'), t('Message','Nội dung')];
     return jsxs('section', {className:'card', children:[
-      jsx('h2',{children:t('Device Syslog','Syslog thiết bị')}),
+      jsxs('h2', {
+        style: {display: 'inline-flex', alignItems: 'center', gap: '8px'},
+        children: [
+          t('Device Syslog', 'Syslog thiết bị'),
+          globalThis.TnacInfoTip && jsx(globalThis.TnacInfoTip, {
+            hooks, jsx, jsxs,
+            text: t('Collects UDP/514 syslog messages from registered switches and keeps them for 30 days.', 'Thu log UDP/514 từ các switch đã đăng ký và lưu trữ trong 30 ngày.'),
+          }),
+        ],
+      }),
       jsx('p',{className:'hint',children:t('Search the last 30 days by collector receive time. Time filters use your browser’s local time.',
         'Tra cứu 30 ngày gần nhất theo lúc máy chủ nhận. Bộ lọc giờ dùng múi giờ của trình duyệt.')}),
       jsxs('details',{className:'device-syslog-profiles', children:[
-        jsx('summary',{children:t('Manage device profiles','Quản lý profile thiết bị')}),
+        jsxs('summary', {
+          style: {display: 'inline-flex', alignItems: 'center', gap: '6px'},
+          children: [
+            t('Manage device profiles', 'Quản lý profile thiết bị'),
+            globalThis.TnacInfoTip && jsx(globalThis.TnacInfoTip, {
+              hooks, jsx, jsxs,
+              text: t('Assign a friendly name and device type to a source IP for easier filtering.', 'Gắn tên gợi nhớ và loại thiết bị cho IP nguồn để lọc log nhanh hơn.'),
+            }),
+          ],
+        }),
         jsx('p',{className:'hint',children:t('Labels apply by source IP to all retained events.',
           'Nhãn áp dụng theo IP nguồn cho tất cả bản ghi còn lưu.')}),
         jsxs('form',{className:'list-toolbar device-syslog-filters', onSubmit:saveProfile, children:[

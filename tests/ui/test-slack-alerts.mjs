@@ -50,6 +50,6 @@ assert.match(en, /Audited Web actions/);
 assert.match(vi, /Lệnh thiết bị được ghi nhận/);
 assert.match(en, /No recent monitor check/);
 assert.match(vi, /Bật cảnh báo qua webhook/);
-assert.match(source, /\["alerts","Alerts"\]/);
+assert.match(source, /\["alerts","Alerts(?:\s*&\s*Webhooks)?"\]/);
 assert.match(source, /P==="alerts"&&\(0,X.jsx\)\(SlackAlertsPanel/);
 console.log('PASS: actual bundled Slack panel renders English and Vietnamese, hides webhook, escapes input and exposes delivery status');

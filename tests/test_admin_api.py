@@ -567,7 +567,9 @@ class AdminApiTests(unittest.TestCase):
         self.assertEqual(
             self.request(PATH_INFO="/api/config-backups/devices")["status"], "200 OK"
         )
-        backups.list_devices.assert_called_once_with(allowed_addresses={"192.0.2.5"})
+        backups.list_devices.assert_called_once_with(
+            allowed_addresses={"192.0.2.5"}, include_credentials_meta=False
+        )
         self.assertEqual(
             self.request(
                 PATH_INFO="/api/config-backups/hostkey", QUERY_STRING="device=192.0.2.5"

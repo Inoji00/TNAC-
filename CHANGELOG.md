@@ -2,6 +2,14 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.6.2 — 2026-12-14
+
+- **OWASP Security Hardening & Zero Hidden-DOM Leakage:** Remove all hidden off-screen page/fieldset mounts from the DOM in `console.js` and `frontend/src/workspace.tsx` (strict conditional rendering gated by RBAC); hide `ssh_username` from Read-Only (`network.view`) callers; sanitize Config Backup API & SSH errors against CWE-209 raw exception leakage; add `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Permissions-Policy` headers across both `admin_api.py` and `admin_console.py`.
+- **Reorganized Sidebar & Standalone Device Syslog:** Restructure navigation into clear operational groups (`Overview`, `Network Devices`, `Identity & Access`, `Logs & Monitoring`, standalone top-level `Device Syslog`, `System Settings`, and `Integrations`), removing the redundant `System Health` page from the sidebar.
+- **Integrations → Documentation:** Add an in-console bilingual operator guide with 5 tabs (Quick Start, live dynamic Switch CLI generator for Cisco IOS / Aruba OS-CX / FortiGate using safe RFC 5737 example IPs, Config Backup & SSH TOFU guide, Slack/Mattermost & Syslog guide, and RBAC & Troubleshooting table) plus quick search.
+- **Full Bilingual EN/VI Coverage & Compact Info Tooltips:** Add 155+ missing Vietnamese translations across Sidebar, Overview, Alerts, and Config Backups, and introduce a shared `TnacInfoTip` (`i`) tooltip across configuration screens.
+- **Modular TypeScript Frontend Architecture:** Refactor `web-admins.js` into modular TypeScript sources under `frontend/src/addons/` (`types.ts`, `info-tip.ts`, `documentation.ts`, `sidebar-enhancer.ts`, `config-backups.ts`, `alerts.ts`, `overview-dashboard.ts`, `web-admins.ts`, `theme-runtime.ts`) bundled via `npm run build:addons` and verified by `frontend/test-addons.mjs`.
+
 ## v1.6.1 — 2026-12-14
 
 - Harden **Switch Config Backup SSH** (`042_config_backup_hostkeys.sql`): enforce Trust-On-First-Use (TOFU) SSH host-key pinning in `device_ssh_host_keys` during key exchange before credentials are sent, block MITM/key changes with `HostKeyMismatchError`, and add `/api/config-backups/hostkey` plus a **Trust new key** button in the console.
