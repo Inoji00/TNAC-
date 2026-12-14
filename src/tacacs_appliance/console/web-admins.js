@@ -3505,8 +3505,20 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
       auto_on_change: settings?.auto_on_change !== false,
       retention_count: settings?.retention_count || 30,
       redact_secrets: settings?.redact_secrets !== false,
+      allow_legacy_ssh: Boolean(settings?.allow_legacy_ssh),
     });
     setSettingsOpen(true);
+  };
+
+  const resetHostKey = async address => {
+    setErr('');
+    try {
+      await apiCall('/api/config-backups/hostkey', {device: address, action: 'reset'});
+      showToast('SSH host key reset — next backup will pin the new key');
+      await loadDevices();
+    } catch (ex) {
+      setErr(ex.message || 'Unable to reset SSH host key');
+    }
   };
 
   const saveSettings = async e => {
@@ -3724,6 +3736,13 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                                       onClick: () => openHistory(d),
                                       children: t('History & Diff'),
                                     }),
+                                    canManage && (d.error_summary || '').includes('HostKeyMismatchError') && jsx('button', {
+                                      type: 'button',
+                                      className: 'secondary',
+                                      style: {padding: '4px 10px', minHeight: '28px', fontSize: '12px', color: 'var(--tnac-danger, #dc2626)'},
+                                      onClick: () => resetHostKey(d.address),
+                                      children: t('Trust new key'),
+                                    }),
                                     canManage && jsx('button', {
                                       type: 'button',
                                       className: 'secondary',
@@ -3900,6 +3919,13 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                   children: [
                     jsx('input', {type: 'checkbox', checked: draft.redact_secrets, onChange: e => setDraft({...draft, redact_secrets: e.target.checked})}),
                     jsx('span', {children: t('Redact passwords, TACACS keys & SNMP communities before saving')}),
+                  ],
+                }),
+                jsxs('label', {
+                  className: 'tnac-cb-check',
+                  children: [
+                    jsx('input', {type: 'checkbox', checked: Boolean(draft.allow_legacy_ssh), onChange: e => setDraft({...draft, allow_legacy_ssh: e.target.checked})}),
+                    jsx('span', {children: t('Allow legacy SSH algorithms (DH group1 / AES-CBC, older switches only)')}),
                   ],
                 }),
                 jsxs('div', {

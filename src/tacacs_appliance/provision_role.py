@@ -185,7 +185,11 @@ def _provision_role(
                     "GRANT SELECT, INSERT, UPDATE, DELETE ON {}.web_admin_access TO {}"
                 ).format(namespace, target)
             )
-            for backup_table in ("device_backup_configs", "device_config_snapshots"):
+            for backup_table in (
+                "device_backup_configs",
+                "device_config_snapshots",
+                "device_ssh_host_keys",
+            ):
                 connection.execute(
                     sql.SQL(
                         "GRANT SELECT, INSERT, UPDATE, DELETE ON {}.{} TO {}"

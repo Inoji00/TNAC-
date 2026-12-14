@@ -1,12 +1,17 @@
 """Unit tests for Switch Config Backup, secret redaction, diffing, and change detection."""
 
 import unittest
+from unittest.mock import MagicMock
 
 from tacacs_appliance.config_backup import (
+    ConfigBackupService,
+    HostKeyMismatchError,
     compute_config_diff,
     config_sha256,
+    host_key_matches,
     is_config_change_command,
     redact_switch_config,
+    ssh_algorithms,
 )
 
 
@@ -71,7 +76,42 @@ class ConfigBackupUnitTests(unittest.TestCase):
         self.assertFalse(
             is_config_change_command(["cmd=show", "cmd-arg=running-config"])
         )
-        self.assertFalse(is_config_change_command(["cmd=show", "cmd-arg=version"]))
+        self.assertFalse(
+            is_config_change_command(["cmd=show", "cmd-arg=version"])
+        )
+
+    def test_ssh_algorithms_disable_legacy_by_default(self):
+        kex, ciphers = ssh_algorithms(False)
+        self.assertNotIn("diffie-hellman-group1-sha1", kex)
+        self.assertNotIn("aes256-cbc", ciphers)
+        self.assertNotIn("aes128-cbc", ciphers)
+        self.assertIn("curve25519-sha256", kex)
+        self.assertIn("aes256-gcm@openssh.com", ciphers)
+
+        legacy_kex, legacy_ciphers = ssh_algorithms(True)
+        self.assertIn("diffie-hellman-group1-sha1", legacy_kex)
+        self.assertIn("aes256-cbc", legacy_ciphers)
+
+    def test_host_key_matches_tofu_and_rejects_mismatch_or_malformed(self):
+        fp1 = "SHA256:" + "A" * 43
+        fp2 = "SHA256:" + "B" * 43
+        self.assertTrue(host_key_matches(None, fp1))
+        self.assertTrue(host_key_matches(fp1, fp1))
+        self.assertFalse(host_key_matches(fp1, fp2))
+        self.assertFalse(host_key_matches(None, "not-a-fingerprint"))
+        self.assertFalse(host_key_matches(fp1, ""))
+
+    def test_host_key_reset_enforces_device_scope(self):
+        registry = MagicMock()
+        registry.tenant = "00000000-0000-0000-0000-000000000001"
+        svc = ConfigBackupService(registry)
+        with self.assertRaises(PermissionError):
+            svc.get_host_key("192.0.2.10", allowed_addresses={"192.0.2.1"})
+        with self.assertRaises(PermissionError):
+            svc.reset_host_key(
+                "192.0.2.10", actor="admin", allowed_addresses={"192.0.2.1"}
+            )
+        self.assertTrue(issubclass(HostKeyMismatchError, RuntimeError))
 
 
 if __name__ == "__main__":

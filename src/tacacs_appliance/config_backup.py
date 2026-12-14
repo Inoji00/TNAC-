@@ -249,6 +249,54 @@ def _clean_cisco_output(raw: str) -> str:
     return text.strip()
 
 
+# Modern algorithms only by default. diffie-hellman-group14-sha1 stays because
+# Cisco IOS 15.x (e.g. Catalyst 2960X) offers nothing stronger; RFC 9142 keeps it.
+SECURE_KEX_ALGS = (
+    "curve25519-sha256",
+    "curve25519-sha256@libssh.org",
+    "ecdh-sha2-nistp256",
+    "ecdh-sha2-nistp384",
+    "diffie-hellman-group16-sha512",
+    "diffie-hellman-group14-sha256",
+    "diffie-hellman-group14-sha1",
+)
+SECURE_CIPHERS = (
+    "chacha20-poly1305@openssh.com",
+    "aes256-gcm@openssh.com",
+    "aes128-gcm@openssh.com",
+    "aes256-ctr",
+    "aes192-ctr",
+    "aes128-ctr",
+)
+# Opt-in only (per tenant setting) for very old switch firmware.
+LEGACY_KEX_ALGS = (
+    "diffie-hellman-group-exchange-sha1",
+    "diffie-hellman-group1-sha1",
+)
+LEGACY_CIPHERS = ("aes256-cbc", "aes192-cbc", "aes128-cbc")
+_FINGERPRINT_RE = re.compile(r"^SHA256:[A-Za-z0-9+/]{43}$")
+
+
+class HostKeyMismatchError(RuntimeError):
+    """The device presented a different SSH host key than the pinned one."""
+
+
+def ssh_algorithms(allow_legacy: bool = False) -> tuple[list[str], list[str]]:
+    kex = list(SECURE_KEX_ALGS)
+    ciphers = list(SECURE_CIPHERS)
+    if allow_legacy:
+        kex += list(LEGACY_KEX_ALGS)
+        ciphers += list(LEGACY_CIPHERS)
+    return kex, ciphers
+
+
+def host_key_matches(expected: str | None, observed: str) -> bool:
+    """Trust-on-first-use: no pin accepts any key, otherwise exact match."""
+    if not _FINGERPRINT_RE.fullmatch(observed or ""):
+        return False
+    return expected is None or expected == observed
+
+
 async def _ssh_pull_async(
     address: str,
     username: str,
@@ -258,41 +306,51 @@ async def _ssh_pull_async(
     vendor: str = "cisco_ios",
     enable_password: str = "",
     timeout: float = 30.0,
+    expected_fingerprint: str | None = None,
+    allow_legacy: bool = False,
+    host_key_sink: dict | None = None,
 ) -> str:
     try:
         import asyncssh
     except ImportError as exc:
         raise RuntimeError("asyncssh is not installed in this environment") from exc
 
-    kex_algs = [
-        "curve25519-sha256",
-        "ecdh-sha2-nistp256",
-        "diffie-hellman-group14-sha256",
-        "diffie-hellman-group14-sha1",
-        "diffie-hellman-group1-sha1",
-    ]
-    ciphers = [
-        "aes256-gcm@openssh.com",
-        "aes128-gcm@openssh.com",
-        "aes256-ctr",
-        "aes128-ctr",
-        "aes256-cbc",
-        "aes128-cbc",
-    ]
-    conn = await asyncio.wait_for(
-        asyncssh.connect(
-            address,
-            port=port,
-            username=username,
-            password=password,
-            known_hosts=None,
-            kex_algs=kex_algs,
-            encryption_algs=ciphers,
-            connect_timeout=min(timeout, 10.0),
-            login_timeout=min(timeout, 10.0),
-        ),
-        timeout=min(timeout, 10.0),
-    )
+    observed: dict = {}
+
+    class _PinnedClient(asyncssh.SSHClient):
+        # Called during key exchange, before any credential is sent.
+        def validate_host_public_key(self, host, addr, port, key):
+            fingerprint = key.get_fingerprint("sha256")
+            observed["key_type"] = key.get_algorithm()
+            observed["fingerprint"] = fingerprint
+            return host_key_matches(expected_fingerprint, fingerprint)
+
+    kex_algs, ciphers = ssh_algorithms(allow_legacy)
+    try:
+        conn, _ = await asyncio.wait_for(
+            asyncssh.create_connection(
+                _PinnedClient,
+                address,
+                port=port,
+                username=username,
+                password=password,
+                # Empty trust store forces validate_host_public_key for every key.
+                known_hosts=([], [], []),
+                kex_algs=kex_algs,
+                encryption_algs=ciphers,
+                connect_timeout=min(timeout, 10.0),
+                login_timeout=min(timeout, 10.0),
+            ),
+            timeout=min(timeout, 10.0),
+        )
+    except asyncssh.HostKeyNotVerifiable as exc:
+        seen = observed.get("fingerprint", "unknown")
+        raise HostKeyMismatchError(
+            f"SSH host key changed (pinned {expected_fingerprint}, got {seen}); "
+            "verify the switch and use Trust new key"
+        ) from exc
+    if host_key_sink is not None:
+        host_key_sink.update(observed)
     try:
         if vendor == "fortigate":
             res = await asyncio.wait_for(
@@ -388,6 +446,9 @@ def fetch_device_config(
     vendor: str = "cisco_ios",
     enable_password: str = "",
     timeout: float = 30.0,
+    expected_fingerprint: str | None = None,
+    allow_legacy: bool = False,
+    host_key_sink: dict | None = None,
 ) -> str:
     """Synchronously pull running-config from a network device over SSH."""
     ipaddress.IPv4Address(address)
@@ -402,6 +463,9 @@ def fetch_device_config(
             vendor=vendor,
             enable_password=enable_password,
             timeout=timeout,
+            expected_fingerprint=expected_fingerprint,
+            allow_legacy=allow_legacy,
+            host_key_sink=host_key_sink,
         )
     )
 
@@ -448,7 +512,8 @@ class ConfigBackupService:
             row = conn.execute(
                 "SELECT enabled, ssh_username, ssh_password_cipher IS NOT NULL, "
                 "enable_password_cipher IS NOT NULL, ssh_port, vendor_profile, "
-                "schedule_cron, auto_on_change, retention_count, redact_secrets, updated_at "
+                "schedule_cron, auto_on_change, retention_count, redact_secrets, updated_at, "
+                "allow_legacy_ssh "
                 "FROM device_backup_configs WHERE tenant_id=%s",
                 (self.tenant,),
             ).fetchone()
@@ -465,6 +530,7 @@ class ConfigBackupService:
                 "retention_count": 30,
                 "redact_secrets": True,
                 "updated_at": None,
+                "allow_legacy_ssh": False,
             }
         return {
             "enabled": bool(row[0]),
@@ -478,6 +544,7 @@ class ConfigBackupService:
             "retention_count": int(row[8]),
             "redact_secrets": bool(row[9]),
             "updated_at": row[10].isoformat() if row[10] else None,
+            "allow_legacy_ssh": bool(row[11]),
         }
 
     def save_settings(self, actor: str, payload: dict) -> dict:
@@ -501,6 +568,9 @@ class ConfigBackupService:
         if not 1 <= retention_count <= 365:
             raise ValueError("retention count must be between 1 and 365")
         redact_secrets = bool(payload.get("redact_secrets", True))
+        allow_legacy_ssh = payload.get("allow_legacy_ssh", False)
+        if not isinstance(allow_legacy_ssh, bool):
+            raise ValueError("allow_legacy_ssh must be a boolean")
 
         new_ssh_pw = payload.get("ssh_password")
         new_en_pw = payload.get("enable_password")
@@ -541,8 +611,9 @@ class ConfigBackupService:
                         ssh_password_nonce, ssh_password_cipher,
                         enable_password_nonce, enable_password_cipher,
                         ssh_port, vendor_profile, schedule_cron,
-                        auto_on_change, retention_count, redact_secrets, updated_at
-                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now())
+                        auto_on_change, retention_count, redact_secrets,
+                        allow_legacy_ssh, updated_at
+                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now())
                     ON CONFLICT (tenant_id) DO UPDATE SET
                         enabled=EXCLUDED.enabled,
                         ssh_username=EXCLUDED.ssh_username,
@@ -556,6 +627,7 @@ class ConfigBackupService:
                         auto_on_change=EXCLUDED.auto_on_change,
                         retention_count=EXCLUDED.retention_count,
                         redact_secrets=EXCLUDED.redact_secrets,
+                        allow_legacy_ssh=EXCLUDED.allow_legacy_ssh,
                         updated_at=now()
                     """,
                     (
@@ -572,6 +644,7 @@ class ConfigBackupService:
                         auto_on_change,
                         retention_count,
                         redact_secrets,
+                        allow_legacy_ssh,
                     ),
                 )
         self._audit.append(
@@ -585,6 +658,7 @@ class ConfigBackupService:
                 "vendor_profile": vendor,
                 "auto_on_change": auto_on_change,
                 "retention_count": retention_count,
+                "allow_legacy_ssh": allow_legacy_ssh,
             },
         )
         return self.get_settings()
@@ -594,7 +668,8 @@ class ConfigBackupService:
             row = conn.execute(
                 "SELECT enabled, ssh_username, ssh_password_nonce, ssh_password_cipher, "
                 "enable_password_nonce, enable_password_cipher, ssh_port, vendor_profile, "
-                "schedule_cron, auto_on_change, retention_count, redact_secrets "
+                "schedule_cron, auto_on_change, retention_count, redact_secrets, "
+                "allow_legacy_ssh "
                 "FROM device_backup_configs WHERE tenant_id=%s",
                 (self.tenant,),
             ).fetchone()
@@ -610,6 +685,7 @@ class ConfigBackupService:
                 "auto_on_change": True,
                 "retention_count": 30,
                 "redact_secrets": True,
+                "allow_legacy_ssh": False,
             }
         return {
             "enabled": bool(row[0]),
@@ -622,6 +698,7 @@ class ConfigBackupService:
             "auto_on_change": bool(row[9]),
             "retention_count": int(row[10]),
             "redact_secrets": bool(row[11]),
+            "allow_legacy_ssh": bool(row[12]),
         }
 
     def list_devices(self, *, allowed_addresses=None) -> dict:
@@ -791,6 +868,52 @@ class ConfigBackupService:
             "diff": diff,
         }
 
+    def get_host_key(self, device_address: str, *, allowed_addresses=None) -> dict:
+        addr = str(ipaddress.IPv4Address(device_address))
+        if allowed_addresses is not None and addr not in allowed_addresses:
+            raise PermissionError("device outside scope")
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                "SELECT key_type, fingerprint_sha256, first_seen, last_seen "
+                "FROM device_ssh_host_keys WHERE tenant_id=%s AND device_address=%s::inet",
+                (self.tenant, addr),
+            ).fetchone()
+        if row is None:
+            return {"device": addr, "pinned": False}
+        return {
+            "device": addr,
+            "pinned": True,
+            "key_type": row[0],
+            "fingerprint": row[1],
+            "first_seen": row[2].isoformat(),
+            "last_seen": row[3].isoformat(),
+        }
+
+    def reset_host_key(
+        self, device_address: str, *, actor: str, allowed_addresses=None
+    ) -> dict:
+        """Forget the pinned key so the next backup trusts the device's new key."""
+        addr = str(ipaddress.IPv4Address(device_address))
+        if allowed_addresses is not None and addr not in allowed_addresses:
+            raise PermissionError("device outside scope")
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                old = conn.execute(
+                    "DELETE FROM device_ssh_host_keys "
+                    "WHERE tenant_id=%s AND device_address=%s::inet "
+                    "RETURNING fingerprint_sha256",
+                    (self.tenant, addr),
+                ).fetchone()
+        self._audit.append(
+            source="admin-web",
+            actor=str(actor),
+            action="config-backup.hostkey.reset",
+            target=addr,
+            result="committed",
+            security_context={"previous_fingerprint": old[0] if old else ""},
+        )
+        return {"device": addr, "pinned": False}
+
     def backup_device(
         self,
         device_address: str,
@@ -823,6 +946,13 @@ class ConfigBackupService:
                 "ORDER BY captured_at DESC LIMIT 1",
                 (self.tenant, addr),
             ).fetchone()
+            pin = conn.execute(
+                "SELECT fingerprint_sha256 FROM device_ssh_host_keys "
+                "WHERE tenant_id=%s AND device_address=%s::inet",
+                (self.tenant, addr),
+            ).fetchone()
+        pinned = pin[0] if pin else None
+        host_key: dict = {}
 
         pull = fetcher or self._fetcher
         snap_id = uuid4()
@@ -834,6 +964,9 @@ class ConfigBackupService:
                 port=creds["ssh_port"],
                 vendor=creds["vendor_profile"],
                 enable_password=creds["enable_password"],
+                expected_fingerprint=pinned,
+                allow_legacy=creds["allow_legacy_ssh"],
+                host_key_sink=host_key,
             )
             stored = (
                 redact_switch_config(raw)
@@ -867,6 +1000,22 @@ class ConfigBackupService:
 
         with self.pool.connection() as conn:
             with conn.transaction():
+                fingerprint = host_key.get("fingerprint", "")
+                if host_key_matches(pinned, fingerprint):
+                    # First successful contact pins the key; later ones refresh last_seen.
+                    conn.execute(
+                        "INSERT INTO device_ssh_host_keys "
+                        "(tenant_id, device_address, key_type, fingerprint_sha256) "
+                        "VALUES (%s,%s::inet,%s,%s) "
+                        "ON CONFLICT (tenant_id, device_address) DO UPDATE SET last_seen=now() "
+                        "WHERE device_ssh_host_keys.fingerprint_sha256=EXCLUDED.fingerprint_sha256",
+                        (
+                            self.tenant,
+                            addr,
+                            str(host_key.get("key_type", ""))[:64] or "unknown",
+                            fingerprint,
+                        ),
+                    )
                 conn.execute(
                     """
                     INSERT INTO device_config_snapshots (

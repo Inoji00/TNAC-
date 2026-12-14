@@ -2,6 +2,13 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.6.1 — 2026-12-14
+
+- Harden **Switch Config Backup SSH** (`042_config_backup_hostkeys.sql`): enforce Trust-On-First-Use (TOFU) SSH host-key pinning in `device_ssh_host_keys` during key exchange before credentials are sent, block MITM/key changes with `HostKeyMismatchError`, and add `/api/config-backups/hostkey` plus a **Trust new key** button in the console.
+- Disable legacy SSH algorithms (`diffie-hellman-group1-sha1`, `aes-cbc`) by default and expose an opt-in **Allow legacy SSH algorithms** toggle in Backup Settings for older switch firmware.
+- Update `scripts/update_config_backups.py` to upgrade both `v1.5.x` and `v1.6.0` deployments atomically through migrations `041` and `042`.
+- Add PostgreSQL integration and RBAC API tests for Config Backup host-key pinning, diffing, and scope enforcement; add `.gitattributes` to enforce LF line endings; clarify ARTEX pentest scope in `README*.md`.
+
 ## v1.6.0 — 2026-12-11
 
 - Add **Switch Configuration Auto-Backup & Diff** (`041_config_backups.sql` + `scripts/update_config_backups.py`): scheduled daily SSH running-config pulls, automatic on-change capture triggered by TACACS+ command accounting (`configure terminal`, `write memory`, `copy running-config startup-config`, `commit`) with operator attribution, AES-256-GCM encrypted SSH credentials, automatic secret redaction (`<REDACTED>`), volatile-header SHA-256 deduplication, and retention pruning.

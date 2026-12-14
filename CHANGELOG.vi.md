@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.6.1 — 14/12/2026
+
+- Tăng cường bảo mật **SSH cho Switch Config Backup** (`042_config_backup_hostkeys.sql`): bật xác minh SSH host key theo cơ chế TOFU (`device_ssh_host_keys`) ngay trong bước key exchange trước khi gửi mật khẩu, chặn kết nối với `HostKeyMismatchError` nếu khóa thay đổi, bổ sung API `/api/config-backups/hostkey` và nút **Trust new key** trên giao diện.
+- Tắt mặc định các thuật toán SSH cũ (`diffie-hellman-group1-sha1`, `aes-cbc`), chỉ cho phép bật thủ công qua tùy chọn **Allow legacy SSH algorithms** trong Backup Settings khi cần kết nối switch đời cũ.
+- Cập nhật `scripts/update_config_backups.py` hỗ trợ nâng cấp nguyên tử từ cả `v1.5.x` và `v1.6.0` lên `v1.6.1` (gộp migration `041` + `042`).
+- Bổ sung integration test PostgreSQL & test RBAC API cho Config Backup, thêm `.gitattributes` chuẩn hóa line ending LF và làm rõ phạm vi pentest ARTEX trong `README*.md`.
+
 ## v1.6.0 — 11/12/2026
 
 - Bổ sung **Tự động Sao lưu & So sánh Cấu hình Switch (Config Auto-Backup & Diff)** (`041_config_backups.sql` + `scripts/update_config_backups.py`): tự động SSH kéo `running-config` theo lịch hằng ngày hoặc tự động chụp ngay khi TACACS+ Command Accounting ghi nhận thao tác đổi cấu hình (`configure terminal`, `write memory`, `copy running-config startup-config`, `commit`) kèm tên tài khoản vừa thao tác, mã hóa thông tin đăng nhập SSH bằng AES-256-GCM, tự động ẩn khóa/mật khẩu nhạy cảm (`<REDACTED>`), chống trùng bản lưu bằng SHA-256 và tự động dọn phiên bản cũ theo giới hạn lưu trữ.

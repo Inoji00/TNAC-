@@ -1412,6 +1412,35 @@ class AdminApi:
                     ),
                 )
 
+            if path == "/api/config-backups/hostkey":
+                feature = "network.view" if method == "GET" else "network.manage"
+                if method not in ("GET", "POST"):
+                    return respond(
+                        "405 Method Not Allowed", {"error": "method not allowed"}
+                    )
+                allowed_web, _, _, allowed_addrs = self._web_gate(user_id, feature)
+                if not allowed_web or not self._permissions(user_id, "console.read"):
+                    return respond("403 Forbidden", {"error": "permission denied"})
+                if method == "GET":
+                    device = (qs.get("device") or [""])[0]
+                    return respond(
+                        "200 OK",
+                        self._config_backups.get_host_key(
+                            device, allowed_addresses=allowed_addrs
+                        ),
+                    )
+                payload = _read_json(environ, 1024)
+                if not isinstance(payload, dict) or payload.get("action") != "reset":
+                    raise ValueError("invalid host key action")
+                return respond(
+                    "200 OK",
+                    self._config_backups.reset_host_key(
+                        str(payload.get("device") or "").strip(),
+                        actor=user_id,
+                        allowed_addresses=allowed_addrs,
+                    ),
+                )
+
             return respond("404 Not Found", {"error": "not found"})
         except PermissionError:
             return respond("403 Forbidden", {"error": "permission denied"})

@@ -1,4 +1,4 @@
-# TNAC+ v1.6.0
+# TNAC+ v1.6.1
 
 [English](README.md) · **Tiếng Việt**
 
@@ -9,7 +9,7 @@ TNAC+ giúp kỹ sư mạng quản lý quyền truy cập thiết bị, tự đ�
 **[Báo cáo Pentest Artex & Bảo mật](ARTEX-PENTEST.vi.md)** · **[Kiểm chứng bảo mật](SECURITY-VALIDATION.vi.md)** · [Kết quả CI theo commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Chạy lại kiểm thử và quét image](TESTING.vi.md)
 
 > [!TIP]
-> **Đã kiểm chứng bảo mật & Pentest [ARTEX](https://github.com/BaaRai/ARTEX) (`v1.5+`):** Đánh giá bằng **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (hệ thống AI autonomous penetration testing self-hosted chạy Gitleaks, Semgrep, Trivy) và kiểm thử PostgreSQL thật — **0 lỗ hổng khai thác**, **0 bí mật bị lộ**, **0 Critical / 0 High CVE** (`tnac-postgres`: 0 CVE ở mọi mức độ). Xem báo cáo chi tiết và lộ trình bảo mật tại **[ARTEX-PENTEST.vi.md](ARTEX-PENTEST.vi.md)**.
+> **Đã kiểm chứng bảo mật & Pentest [ARTEX](https://github.com/BaaRai/ARTEX) (`v1.5.0`):** Lõi AAA, Web Console RBAC và PostgreSQL đã được đánh giá bằng **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (hệ thống AI autonomous penetration testing self-hosted chạy Gitleaks, Semgrep, Trivy) và kiểm thử PostgreSQL thật — **0 lỗ hổng khai thác**, **0 bí mật bị lộ**, **0 Critical / 0 High CVE** (`tnac-postgres`: 0 CVE ở mọi mức độ). *(Tính năng SSH Config Backup ra mắt từ `v1.6.0` và đã bổ sung xác minh host key TOFU + tắt thuật toán SSH cũ mặc định ở `v1.6.1`.)* Xem báo cáo chi tiết tại **[ARTEX-PENTEST.vi.md](ARTEX-PENTEST.vi.md)**.
 
 ### Điểm mới trên v1.6.0
 - **Tự động Sao lưu & So sánh Cấu hình Switch (`041_config_backups.sql`):** Tự động SSH kéo `running-config` theo lịch hằng ngày hoặc ngay khi TACACS+ Command Accounting ghi nhận lệnh đổi cấu hình (`configure terminal`, `write memory`, `commit`) gắn kèm tên người thao tác, mã hóa tài khoản SSH bằng AES-256-GCM, tự động ẩn mật khẩu/khóa nhạy cảm (`<REDACTED>`), chống trùng SHA-256 và tích hợp trình xem Diff `+`/`-` & tải `.cfg`.

@@ -542,3 +542,72 @@ class AdminApiTests(unittest.TestCase):
                 )["status"],
                 "403 Forbidden",
             )
+
+    def test_config_backups_routes_enforce_rbac_csrf_and_scope(self):
+        backups = Mock()
+        backups.list_devices.return_value = {"devices": [], "settings": {}}
+        backups.get_host_key.return_value = {"device": "192.0.2.5", "pinned": False}
+        backups.reset_host_key.return_value = {"device": "192.0.2.5", "pinned": False}
+        backups.backup_device.return_value = {"status": "ok"}
+
+        rbac = Mock()
+        view_only = Mock()
+        view_only.has.side_effect = lambda *f: "network.view" in f
+        rbac.resolved_scope.return_value = (view_only, {"192.0.2.5"})
+
+        self.app = AdminApi(
+            self.sessions,
+            self.permissions,
+            b"k" * 32,
+            "https://admin.local",
+            web_rbac=rbac,
+            config_backups=backups,
+        )
+        # View-only user can list devices and inspect host key (with scope passed through)
+        self.assertEqual(
+            self.request(PATH_INFO="/api/config-backups/devices")["status"], "200 OK"
+        )
+        backups.list_devices.assert_called_once_with(allowed_addresses={"192.0.2.5"})
+        self.assertEqual(
+            self.request(
+                PATH_INFO="/api/config-backups/hostkey", QUERY_STRING="device=192.0.2.5"
+            )["status"],
+            "200 OK",
+        )
+        # View-only user cannot trigger backup or reset host key (403)
+        headers = {
+            "HTTP_ORIGIN": "https://admin.local",
+            "HTTP_X_CSRF_TOKEN": self.app.csrf_token(TOKEN),
+        }
+        body = json.dumps({"device": "192.0.2.5", "action": "reset"}).encode()
+        self.assertEqual(
+            self.request(
+                PATH_INFO="/api/config-backups/hostkey",
+                REQUEST_METHOD="POST",
+                CONTENT_TYPE="application/json",
+                CONTENT_LENGTH=str(len(body)),
+                **headers,
+                **{"wsgi.input": io.BytesIO(body)},
+            )["status"],
+            "403 Forbidden",
+        )
+        backups.reset_host_key.assert_not_called()
+
+        # Manage user can reset host key with valid CSRF
+        manager = Mock()
+        manager.has.return_value = True
+        rbac.resolved_scope.return_value = (manager, {"192.0.2.5"})
+        self.assertEqual(
+            self.request(
+                PATH_INFO="/api/config-backups/hostkey",
+                REQUEST_METHOD="POST",
+                CONTENT_TYPE="application/json",
+                CONTENT_LENGTH=str(len(body)),
+                **headers,
+                **{"wsgi.input": io.BytesIO(body)},
+            )["status"],
+            "200 OK",
+        )
+        backups.reset_host_key.assert_called_once_with(
+            "192.0.2.5", actor="user-id", allowed_addresses={"192.0.2.5"}
+        )

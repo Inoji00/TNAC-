@@ -1360,3 +1360,75 @@ class PostgresIntegrationTests(unittest.TestCase):
             )
             groups.save(str(actor), dict(operation="delete", id=gid), writer.append_in_transaction)
             self.assertTrue(writer.verify())
+
+    def test_config_backups_hostkey_pinning_diff_and_reset(self):
+        from tacacs_appliance.config_backup import (
+            ConfigBackupService,
+            HostKeyMismatchError,
+            host_key_matches,
+        )
+
+        tenant, actor = self.provision()
+        key = b"\x55" * 32
+        with self.pool.connection() as connection:
+            connection.execute(
+                "INSERT INTO network_devices(tenant_id,address,name,enabled) VALUES (%s,'192.0.2.60','SW-BAK',true)",
+                (tenant,),
+            )
+
+        with self.restricted_pool("admin") as admin_pool:
+            registry = PostgresDeviceRegistry(admin_pool, str(tenant), key)
+            svc = ConfigBackupService(registry)
+            saved = svc.save_settings(
+                str(actor),
+                {
+                    "enabled": True,
+                    "ssh_username": "backup-op",
+                    "ssh_password": "Backup-Secret-Password!",
+                    "allow_legacy_ssh": False,
+                },
+            )
+            self.assertTrue(saved["enabled"])
+            self.assertFalse(saved["allow_legacy_ssh"])
+
+            fp1 = "SHA256:" + "A" * 43
+            fp2 = "SHA256:" + "B" * 43
+            cfg_v1 = "hostname SW-BAK\nenable secret 5 $1$abc$RAWPASS\ninterface Gi1/0/1\n"
+            cfg_v2 = "hostname SW-BAK\nenable secret 5 $1$abc$RAWPASS\ninterface Gi1/0/1\n description Uplink\n"
+
+            def fake_pull(cfg, fp):
+                def _pull(address, username, password, **kw):
+                    if not host_key_matches(kw.get("expected_fingerprint"), fp):
+                        raise HostKeyMismatchError("SSH host key changed")
+                    if kw.get("host_key_sink") is not None:
+                        kw["host_key_sink"].update({"key_type": "ssh-rsa", "fingerprint": fp})
+                    return cfg
+                return _pull
+
+            # First backup pins fp1 and redacts secret
+            r1 = svc.backup_device("192.0.2.60", actor=str(actor), fetcher=fake_pull(cfg_v1, fp1))
+            self.assertEqual(r1["status"], "ok")
+            hk = svc.get_host_key("192.0.2.60")
+            self.assertTrue(hk["pinned"])
+            self.assertEqual(hk["fingerprint"], fp1)
+
+            # Identical config -> unchanged
+            r2 = svc.backup_device("192.0.2.60", actor=str(actor), fetcher=fake_pull(cfg_v1, fp1))
+            self.assertEqual(r2["status"], "unchanged")
+
+            # Changed host key -> blocked with HostKeyMismatchError
+            r3 = svc.backup_device("192.0.2.60", actor=str(actor), fetcher=fake_pull(cfg_v2, fp2))
+            self.assertEqual(r3["status"], "error")
+            self.assertIn("HostKeyMismatchError", r3["error_summary"])
+
+            # Reset host key -> next backup pins fp2 and records diff
+            svc.reset_host_key("192.0.2.60", actor=str(actor))
+            self.assertFalse(svc.get_host_key("192.0.2.60")["pinned"])
+            r4 = svc.backup_device("192.0.2.60", actor=str(actor), fetcher=fake_pull(cfg_v2, fp2))
+            self.assertEqual(r4["status"], "ok")
+            self.assertEqual(r4["lines_added"], 1)
+            self.assertEqual(svc.get_host_key("192.0.2.60")["fingerprint"], fp2)
+            diff = svc.get_diff("192.0.2.60")
+            self.assertNotIn("RAWPASS", diff["config_text"])
+            self.assertIn("<REDACTED>", diff["config_text"])
+            self.assertTrue(PostgresAuditWriter(admin_pool, str(tenant)).verify())

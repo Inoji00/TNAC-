@@ -1,4 +1,4 @@
-"""Upgrade a v1.5.x VM to Switch Config Auto-Backup & Diff (migration 041, run during maintenance)."""
+"""Upgrade a v1.5.x or v1.6.0 VM to Switch Config Auto-Backup & SSH Host Keys (migrations 041-042)."""
 
 import argparse
 import json
@@ -71,18 +71,29 @@ import psycopg
 from tacacs_appliance.runtime import read_secret
 from tacacs_appliance.schema_manifest import EXPECTED_MIGRATIONS, validate_schema
 from tacacs_appliance.provision_role import provision_aaa_role, provision_admin_role
-name = "041_config_backups.sql"
-text = (Path("/app/migrations") / name).read_text()
-if hashlib.sha256(text.encode()).hexdigest() != EXPECTED_MIGRATIONS[name]:
-    raise ValueError("migration checksum mismatch")
+targets = ("041_config_backups.sql", "042_config_backup_hostkeys.sql")
+payloads = {}
+for name in targets:
+    text = (Path("/app/migrations") / name).read_text()
+    if hashlib.sha256(text.encode()).hexdigest() != EXPECTED_MIGRATIONS[name]:
+        raise ValueError(f"migration checksum mismatch: {name}")
+    payloads[name] = text
 with psycopg.connect(read_secret(Path("/run/provision/owner_dsn")).decode().strip()) as db:
     db.execute("SELECT pg_advisory_xact_lock(8907004)")
     current = dict(db.execute("SELECT name,checksum FROM schema_migrations").fetchall())
     if current != EXPECTED_MIGRATIONS:
-        if current != {k: v for k, v in EXPECTED_MIGRATIONS.items() if k != name}:
+        allowed_missing = set(targets)
+        extra = set(current) - set(EXPECTED_MIGRATIONS)
+        missing = set(EXPECTED_MIGRATIONS) - set(current)
+        if extra or not missing.issubset(allowed_missing):
             raise ValueError("unsupported source schema")
-        db.execute(text)
-        db.execute("INSERT INTO schema_migrations(name,checksum) VALUES (%s,%s)", (name, EXPECTED_MIGRATIONS[name]))
+        for name in targets:
+            if name not in current:
+                db.execute(payloads[name])
+                db.execute(
+                    "INSERT INTO schema_migrations(name,checksum) VALUES (%s,%s)",
+                    (name, EXPECTED_MIGRATIONS[name]),
+                )
     validate_schema(db)
     provision_admin_role(db, "tacacs_admin", "public")
     for role in ("tacacs_runtime", "tacacs_app"):
