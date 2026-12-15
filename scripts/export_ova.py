@@ -68,14 +68,13 @@ def main():
         parser.error("operator sealing checklist must be completed first")
     tool = args.ovftool.resolve(strict=True)
     command = export_command(tool, args.vmx, args.output)
-    subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
-        command, check=True
-    )
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
+    subprocess.run(command, check=True)
     target = args.output.resolve(strict=True)
     # Validate package structure/manifest, not boot or appliance functionality.
-    subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
-        [str(tool), "--verifyOnly", str(target)], check=True
-    )
+    verify_cmd = [str(tool), "--verifyOnly", str(target)]
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
+    subprocess.run(verify_cmd, check=True)
     digest = hashlib.sha256()
     with target.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):

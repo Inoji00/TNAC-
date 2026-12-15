@@ -174,23 +174,21 @@ def main():
             dsn_file = Path(directory) / "test_dsn"
             dsn_file.write_text(dsn, encoding="utf-8")
             dsn_file.chmod(0o600)
-            tests_environment = dict(
+            test_env = dict(
                 os.environ,
                 TACACS_TEST_DSN_FILE=str(dsn_file),
                 PYTHONPATH=str(root / "src"),
             )
-            return subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
-                [
-                    sys.executable,
-                    "scripts/run_tests.py",
-                    "--pattern",
-                    "test*.py" if args.full else "test_postgres_integration.py",
-                    *(["--report", str(args.report)] if args.report else []),
-                ],
-                cwd=root,
-                env=tests_environment,
-                timeout=600,
-            ).returncode
+            test_cmd = [
+                sys.executable,
+                "scripts/run_tests.py",
+                "--pattern",
+                "test*.py" if args.full else "test_postgres_integration.py",
+                *(["--report", str(args.report)] if args.report else []),
+            ]
+            # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
+            res = subprocess.run(test_cmd, cwd=root, env=test_env, timeout=600)
+            return res.returncode
     except Exception as error:
         print(
             f"Ephemeral PostgreSQL integration runner failed at {phase} ({type(error).__name__}); diagnostic secrets suppressed.",
