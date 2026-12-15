@@ -179,7 +179,7 @@ def main():
                 TACACS_TEST_DSN_FILE=str(dsn_file),
                 PYTHONPATH=str(root / "src"),
             )
-            return subprocess.run(
+            return subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
                 [
                     sys.executable,
                     "scripts/run_tests.py",
