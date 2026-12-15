@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.6.3 — 15/12/2026
+
+- **Chống tràn bộ nhớ (OOM) khi đọc SSH Config Backup:** Đặt giới hạn cứng `2 MiB` (`MAX_SSH_CONFIG_BYTES`) trong vòng lặp đọc cấu hình SSH ở `config_backup.py` và ánh xạ thông báo lỗi chuẩn hóa không rò rỉ chi tiết nội bộ.
+- **Tích hợp tự động Gitleaks & Semgrep OWASP SAST vào GitHub Actions CI:** Chạy **Gitleaks `8.30.1`** (xác minh checksum SHA-256, cấu hình `.gitleaks.toml`) và **Semgrep** (`p/python`, `p/javascript`, `p/typescript`, `p/owasp-top-ten`) trên mỗi commit & release, đồng thời xuất báo cáo JSON công khai trên Actions.
+- **Minh bạch hóa phạm vi kiểm chứng bảo mật trong README:** Tách rõ phạm vi báo cáo pentest ARTEX (`v1.4.2`) với chuỗi quét CI tự động mới và nhấn mạnh khuyến nghị triển khai trong Management VLAN / OOB nội bộ.
+
 ## v1.6.2 — 14/12/2026
 
 - **Cứng hóa bảo mật chuẩn OWASP & Xóa sạch DOM ẩn:** Bỏ hoàn toàn các khối `<div hidden>` / `<fieldset hidden>` của trang không được chọn hoặc không có quyền khỏi DOM trong `console.js` và `frontend/src/workspace.tsx`; ẩn `ssh_username` tài khoản SSH Privilege 15 khỏi người dùng chỉ xem (`network.view`); chuẩn hóa thông báo lỗi API & SSH chống rò rỉ exception thô (CWE-209); bổ sung đầy đủ `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` và `Permissions-Policy` trên cả `admin_api.py` và `admin_console.py`.

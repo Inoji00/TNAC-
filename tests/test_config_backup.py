@@ -4,8 +4,10 @@ import unittest
 from unittest.mock import MagicMock
 
 from tacacs_appliance.config_backup import (
+    MAX_SSH_CONFIG_BYTES,
     ConfigBackupService,
     HostKeyMismatchError,
+    _safe_backup_error,
     compute_config_diff,
     config_sha256,
     host_key_matches,
@@ -112,6 +114,19 @@ class ConfigBackupUnitTests(unittest.TestCase):
                 "192.0.2.10", actor="admin", allowed_addresses={"192.0.2.1"}
             )
         self.assertTrue(issubclass(HostKeyMismatchError, RuntimeError))
+
+    def test_ssh_read_cap_and_safe_error_mapping(self):
+        self.assertEqual(MAX_SSH_CONFIG_BYTES, 2 * 1024 * 1024)
+        self.assertIn(
+            "2 MiB safety limit",
+            _safe_backup_error(
+                RuntimeError("Switch configuration output exceeded 2 MiB limit")
+            ),
+        )
+        self.assertEqual(
+            _safe_backup_error(RuntimeError("internal unexpected banner leak")),
+            "SSH backup failed",
+        )
 
 
 if __name__ == "__main__":

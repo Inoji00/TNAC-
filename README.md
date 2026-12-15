@@ -1,4 +1,4 @@
-# TNAC+ v1.6.2
+# TNAC+ v1.6.3
 
 **English** · [Tiếng Việt](README.vi.md)
 
@@ -9,7 +9,7 @@ TNAC+ gives network engineers a web console to manage device access, back up and
 **[Artex Pentest & Security Assurance](ARTEX-PENTEST.md)** · **[Security validation](SECURITY-VALIDATION.md)** · [CI results by commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Reproduce tests and image scans](TESTING.md)
 
 > [!TIP]
-> **Security & [ARTEX](https://github.com/BaaRai/ARTEX) Pentest Verified (`v1.5.0`):** Core AAA, Web Console RBAC, and PostgreSQL storage were evaluated with **[ARTEX (`BaaRai/ARTEX`)](https://github.com/BaaRai/ARTEX)** (self-hosted AI autonomous penetration testing system running Gitleaks, Semgrep, and Trivy) and verified with real PostgreSQL regression tests — **0 exploitable vulnerabilities**, **0 leaked secrets**, **0 Critical / 0 High CVEs** (`tnac-postgres`: 0 CVEs across all severities). *(Switch Config SSH Backup was introduced in `v1.6.0` and hardened with TOFU host-key pinning and secure-by-default SSH algorithms in `v1.6.1`.)* See **[ARTEX-PENTEST.md](ARTEX-PENTEST.md)**.
+> **Continuous CI Security Verification:** Every commit and release is automatically verified in [GitHub Actions](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) using **Gitleaks** (secret scan), **Semgrep** (SAST Python/JS/TS/OWASP Top 10), **Ruff Bandit (`S`)**, **pip-audit**, **Trivy** (0 Critical / 0 High container CVEs), and **560+ real PostgreSQL & security tests** (public scan artifacts uploaded per run). An additional autonomous **[ARTEX](https://github.com/BaaRai/ARTEX)** pentest report covers **`v1.4.2`** in **[ARTEX-PENTEST.md](ARTEX-PENTEST.md)**; features added from `v1.5.0+` (Web RBAC, Switch Config SSH Backup) are verified via the continuous CI scanners and regression suite above. Always deploy TNAC+ inside an isolated Management VLAN / OOB network — do not expose TCP/49 or HTTPS/8443 directly to the public Internet.
 
 ### What's New in v1.6.0
 - **Switch Config Auto-Backup & Diff (`041_config_backups.sql`):** Scheduled daily SSH backups and automatic on-change snapshots triggered by TACACS+ command accounting (`configure terminal`, `write memory`, `commit`) with operator attribution, AES-256-GCM encrypted SSH credentials, automatic `<REDACTED>` secret masking, SHA-256 deduplication, and an interactive `+`/`-` Diff & `.cfg` viewer.

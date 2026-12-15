@@ -2,6 +2,12 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.6.3 — 2026-12-15
+
+- **SSH Backup Memory-Exhaustion Guard:** Enforce a strict `2 MiB` output cap (`MAX_SSH_CONFIG_BYTES`) while reading switch configuration streams in `config_backup.py` and map limit violations to a fixed non-leaking error summary.
+- **Continuous CI SAST & Secret Scanning:** Integrate checksum-verified **Gitleaks `8.30.1`** (`.gitleaks.toml`) and **Semgrep OWASP SAST** (`p/python`, `p/javascript`, `p/typescript`, `p/owasp-top-ten`) directly into `.github/workflows/ci.yml` with public JSON scan artifacts on every run.
+- **Transparent Security Documentation:** Clarify exact verification scope in `README.md` and `README.vi.md` (separating the `v1.4.2` ARTEX pentest report from continuous CI scanners and reiterating isolated Management VLAN / OOB deployment guidance).
+
 ## v1.6.2 — 2026-12-14
 
 - **OWASP Security Hardening & Zero Hidden-DOM Leakage:** Remove all hidden off-screen page/fieldset mounts from the DOM in `console.js` and `frontend/src/workspace.tsx` (strict conditional rendering gated by RBAC); hide `ssh_username` from Read-Only (`network.view`) callers; sanitize Config Backup API & SSH errors against CWE-209 raw exception leakage; add `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Permissions-Policy` headers across both `admin_api.py` and `admin_console.py`.

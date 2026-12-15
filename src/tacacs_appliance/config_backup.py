@@ -275,6 +275,7 @@ LEGACY_KEX_ALGS = (
 )
 LEGACY_CIPHERS = ("aes256-cbc", "aes192-cbc", "aes128-cbc")
 _FINGERPRINT_RE = re.compile(r"^SHA256:[A-Za-z0-9+/]{43}$")
+MAX_SSH_CONFIG_BYTES = 2 * 1024 * 1024
 
 
 class HostKeyMismatchError(RuntimeError):
@@ -406,6 +407,8 @@ async def _ssh_pull_async(
             if not chunk:
                 break
             raw += str(chunk)
+            if len(raw) > MAX_SSH_CONFIG_BYTES:
+                raise RuntimeError("Switch configuration output exceeded 2 MiB limit")
             tail = raw[-80:]
             if "--More--" in tail:
                 proc.stdin.write(" ")
@@ -491,6 +494,8 @@ def _safe_backup_error(exc: Exception) -> str:
             return "Switch rejected 'show running-config' (ensure backup SSH account has privilege 15)"
         if "empty configuration output" in msg:
             return "SSH connected but switch returned empty configuration output"
+        if "exceeded 2 MiB limit" in msg:
+            return "Switch configuration output exceeded 2 MiB safety limit"
     return "SSH backup failed"
 
 

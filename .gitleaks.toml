@@ -1,0 +1,12 @@
+title = "TNAC+ Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Exclude synthetic test fixtures and public SQL migration SHA-256 checksums"
+paths = [
+  '''^tests/''',
+  '''^frontend/test-.*\.mjs$''',
+  '''^src/tacacs_appliance/schema_manifest\.py$''',
+]
