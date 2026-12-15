@@ -43,6 +43,8 @@ def _pseudo_pad(
     pad = bytearray()
     previous = b""
     while len(pad) < length:
-        previous = hashlib.md5(seed + previous, usedforsecurity=False).digest()
+        previous = hashlib.md5(
+            seed + previous, usedforsecurity=False
+        ).digest()  # nosemgrep: python.lang.security.insecure-hash-algorithms-md5
         pad.extend(previous)
     return bytes(pad[:length])

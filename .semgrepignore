@@ -1,3 +1,5 @@
-# Exclude unit/XSS test fixtures from production SAST scans
+# Exclude unit/XSS test fixtures and compiled/minified React bundles (source scanned under frontend/src/)
 frontend/test-*.mjs
 tests/
+src/tacacs_appliance/console/console.js
+src/tacacs_appliance/console/web-admins.js

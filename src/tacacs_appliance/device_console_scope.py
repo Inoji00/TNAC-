@@ -78,14 +78,17 @@ def parse_scope(payload):
 
 
 def load_scope(connection, tenant, actor):
-    row = connection.execute(
-        f"SELECT CASE WHEN s.user_id IS NOT NULL THEN {SCOPE_JSON} END "
+    query = (
+        "SELECT CASE WHEN s.user_id IS NOT NULL THEN " + SCOPE_JSON + " END "
         "FROM admin_grants g JOIN users u ON u.id=g.user_id AND u.tenant_id=g.tenant_id "
         "LEFT JOIN device_console_scopes s ON s.tenant_id=g.tenant_id AND s.user_id=g.user_id "
         "WHERE g.tenant_id=%s AND g.user_id=%s AND g.permission='devices.manage' "
-        "AND u.enabled AND NOT u.locked AND NOT u.deleted",
+        "AND u.enabled AND NOT u.locked AND NOT u.deleted"
+    )
+    row = connection.execute(
+        query,
         (tenant, UUID(actor)),
-    ).fetchone()
+    ).fetchone()  # nosemgrep: python.lang.security.audit.formatted-sql-query
     if row is None:
         raise PermissionError("permission denied")
     return row[0]

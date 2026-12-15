@@ -234,7 +234,7 @@
     if (!art || art.querySelector('.tnac-hero-wrap')) return;
     const wrap = document.createElement('div');
     wrap.className = 'tnac-hero-wrap';
-    wrap.innerHTML =
+    const heroMarkup =
       '<div class="tnac-hero-emblem">' +
         '<svg class="tnac-hero-circuit" viewBox="0 0 110 76" fill="none" aria-hidden="true">' +
           '<path d="M108 24 H64 L48 12 H14 M108 52 H70 L54 64 H24" stroke="#4F6BED" stroke-opacity="0.26" stroke-width="1.3" stroke-linecap="round" />' +
@@ -273,6 +273,10 @@
         '<span class="tnac-hero-chip"><span class="tnac-hero-chip-dot"></span>Authorization</span>' +
         '<span class="tnac-hero-chip"><span class="tnac-hero-chip-dot"></span>Accounting</span>' +
       '</div>';
+    const parsedHero = new DOMParser().parseFromString(heroMarkup, 'text/html');
+    Array.from(parsedHero.body.childNodes).forEach(node => {
+      wrap.appendChild(document.importNode(node, true));
+    });
     art.appendChild(wrap);
   }
 

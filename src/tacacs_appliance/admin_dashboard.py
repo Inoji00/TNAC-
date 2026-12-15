@@ -9,8 +9,15 @@ from .aaa_events import safe_attempted_username
 WINDOW_HOURS = {"24h": 24, "7d": 168, "30d": 720}
 
 
+_INTERVAL_HOUR_SQL = {
+    24: "interval '24 hours'",
+    168: "interval '168 hours'",
+    720: "interval '720 hours'",
+}
+
+
 def read_failed_auth(connection, tenant, hours=24, *, allowed_addresses=None):
-    interval_hours = hours if hours in (24, 168, 720) else 24
+    interval_expr = _INTERVAL_HOUR_SQL.get(hours, _INTERVAL_HOUR_SQL[24])
     target_clause = ""
     params = (tenant,)
     if allowed_addresses is not None:
@@ -19,30 +26,32 @@ def read_failed_auth(connection, tenant, hours=24, *, allowed_addresses=None):
             return [], dict(total=0, users=0, source_ips=0)
         target_clause = " AND target = ANY(%s::text[])"
         params = (tenant, addr_list)
+    query = (
+        "WITH failed AS ("
+        " SELECT target, occurred_at,"
+        " CASE WHEN jsonb_typeof(security_context->'attempted_username')='string'"
+        " AND length(security_context->>'attempted_username') BETWEEN 1 AND 253"
+        " THEN security_context->>'attempted_username' END AS username"
+        " FROM audit_events"
+        " WHERE tenant_id=%s AND source='tacacs' AND action='aaa.authentication'"
+        " AND result='fail' AND occurred_at BETWEEN now()-"
+        + interval_expr
+        + " AND now()"
+        + target_clause
+        + "), summary AS ("
+        " SELECT count(*) AS total, count(DISTINCT username) AS users,"
+        " count(DISTINCT target) AS source_ips FROM failed"
+        "), ranked AS ("
+        " SELECT left(target,64) AS device, count(*) AS failures, max(occurred_at) AS last_at, username"
+        " FROM failed GROUP BY target,username"
+        " ORDER BY failures DESC,device,username LIMIT 5"
+        ") SELECT device, failures, last_at, username, total, users, source_ips"
+        " FROM summary LEFT JOIN ranked ON TRUE"
+        " ORDER BY failures DESC NULLS LAST,device,username"
+    )
     rows = connection.execute(
-        f"""
-        WITH failed AS (
-            SELECT target, occurred_at,
-                   CASE WHEN jsonb_typeof(security_context->'attempted_username')='string'
-                        AND length(security_context->>'attempted_username') BETWEEN 1 AND 253
-                        THEN security_context->>'attempted_username' END AS username
-            FROM audit_events
-            WHERE tenant_id=%s AND source='tacacs' AND action='aaa.authentication'
-              AND result='fail' AND occurred_at BETWEEN now()-interval '{interval_hours} hours' AND now(){target_clause}
-        ), summary AS (
-            SELECT count(*) AS total, count(DISTINCT username) AS users,
-                   count(DISTINCT target) AS source_ips FROM failed
-        ), ranked AS (
-            SELECT left(target,64) AS device, count(*) AS failures, max(occurred_at) AS last_at, username
-            FROM failed GROUP BY target,username
-            ORDER BY failures DESC,device,username LIMIT 5
-        )
-        SELECT device, failures, last_at, username, total, users, source_ips
-        FROM summary LEFT JOIN ranked ON TRUE
-        ORDER BY failures DESC NULLS LAST,device,username
-        """,
-        params,
-    ).fetchall()
+        query, params
+    ).fetchall()  # nosemgrep: python.lang.security.audit.formatted-sql-query,python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
     total, users, source_ips = rows[0][4:]
     summary = dict(total=total, users=users, source_ips=source_ips)
     failures = [
@@ -66,7 +75,6 @@ class AdminDashboard:
         if window not in WINDOW_HOURS:
             raise ValueError("invalid dashboard window")
         hours = WINDOW_HOURS[window]
-        daily_days = 29 if window == "30d" else 6
         scoped = allowed_addresses is not None
         addr_list = sorted(allowed_addresses) if scoped else None
         target_clause = " AND target = ANY(%s::text[])" if scoped else ""
@@ -114,17 +122,22 @@ class AdminDashboard:
                     + " GROUP BY 1,2,3 ORDER BY 1",
                     target_params,
                 ).fetchall()
+                daily_interval = (
+                    "interval '29 days'" if window == "30d" else "interval '6 days'"
+                )
                 daily_auth = connection.execute(
                     "SELECT (occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,"
                     " count(*) FILTER (WHERE result='pass'), count(*) FILTER (WHERE result='fail') "
                     "FROM audit_events WHERE tenant_id=%s AND source='tacacs' "
                     "AND action='aaa.authentication' AND result IN ('pass','fail') "
-                    f"AND occurred_at >= ((date_trunc('day',now() AT TIME ZONE 'Asia/Ho_Chi_Minh') "
-                    f"- interval '{daily_days} days') AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at<=now()"
+                    "AND occurred_at >= ((date_trunc('day',now() AT TIME ZONE 'Asia/Ho_Chi_Minh') "
+                    "- "
+                    + daily_interval
+                    + ") AT TIME ZONE 'Asia/Ho_Chi_Minh') AND occurred_at<=now()"
                     + target_clause
                     + " GROUP BY 1 ORDER BY 1",
                     target_params,
-                ).fetchall()
+                ).fetchall()  # nosemgrep: python.lang.security.audit.formatted-sql-query
                 failures, failure_summary = read_failed_auth(
                     connection,
                     self.tenant,

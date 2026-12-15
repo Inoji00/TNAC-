@@ -74,9 +74,26 @@ jobs:
         run: |
           mkdir -p artifacts
           python -m pip install 'semgrep>=1.95,<2'
+          set +e
           semgrep scan --config p/python --config p/javascript --config p/typescript --config p/owasp-top-ten \
             --severity ERROR --error --metrics=off \
             --json-output artifacts/semgrep.json src scripts frontend/src
+          rc=$?
+          set -e
+          python - <<'PYSEMGREP'
+          import json, pathlib
+          p = pathlib.Path("artifacts/semgrep.json")
+          if p.exists():
+              data = json.loads(p.read_text(encoding="utf-8"))
+              for r in data.get("results", []):
+                  path = r.get("path", "")
+                  line = r.get("start", {}).get("line", 1)
+                  cid = r.get("check_id", "")
+                  msg = r.get("extra", {}).get("message", "").replace("\n", " ")[:200]
+                  print(f"::error file={path},line={line}::{cid}: {msg}")
+              print(f"Semgrep ERROR findings: {len(data.get('results', []))}")
+          PYSEMGREP
+          exit "$rc"
       - name: Install the checked-out package
         run: python -m pip install -e '.[test]'
       - name: Audit Python dependencies for known CVEs
