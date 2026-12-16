@@ -1,9 +1,9 @@
-// @ts-nocheck — Modularized from legacy web-admins.js; strict typing in progress.
+// Theme runtime & Neumorphism shell enhancer (strict TypeScript)
 
 (function initTnacNeumorphismTheme() {
   if (typeof document === 'undefined') return;
   const KEY = 'tnac-theme';
-  function apply(theme) {
+  function apply(theme: string): void {
     const mode = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.theme = mode;
     try { localStorage.setItem(KEY, mode); } catch {}
@@ -37,7 +37,7 @@
     apply(document.documentElement.dataset.theme || saved);
   }
 
-  let cleanupNeural = null;
+  let cleanupNeural: (() => void) | null = null;
   function mountLoginTopology() {
     const page = document.querySelector('main.login-page');
     if (!page) {
@@ -54,11 +54,29 @@
     document.body.insertBefore(canvas, document.body.firstChild);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    const drawCtx: CanvasRenderingContext2D = ctx;
 
     const reducedMotion = globalThis.matchMedia && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const COLORS = ['79, 107, 237', '56, 200, 245']; // #4F6BED & #38C8F5
+    interface NeuralNode {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      r: number;
+      rgb: string;
+      phase: number;
+      speed: number;
+    }
+    interface NeuralPulse {
+      a: NeuralNode;
+      b: NeuralNode;
+      t: number;
+      speed: number;
+      rgb: string;
+    }
     let w = 0, h = 0, dpr = 1, rafId = 0, stopped = false;
-    let nodes = [], pulses = [];
+    let nodes: NeuralNode[] = [], pulses: NeuralPulse[] = [];
     const mouse = {x: -9999, y: -9999, active: false};
     const LINK_DIST = 148;
     const MOUSE_DIST = 185;
@@ -84,13 +102,13 @@
       h = globalThis.innerHeight || 800;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!nodes.length) buildNodes();
       if (reducedMotion) drawFrame(0, false);
     }
 
-    function drawFrame(now, step) {
-      ctx.clearRect(0, 0, w, h);
+    function drawFrame(now: number, step: boolean): void {
+      drawCtx.clearRect(0, 0, w, h);
       const isDark = document.documentElement.dataset.theme === 'dark';
       const linkAlphaScale = isDark ? 0.22 : 0.17;
       const nodeAlphaScale = isDark ? 0.55 : 0.42;
@@ -126,7 +144,7 @@
         }
       }
 
-      const activeLinks = [];
+      const activeLinks: [NeuralNode, NeuralNode][] = [];
       for (let i = 0; i < nodes.length; i++) {
         const a = nodes[i];
         for (let j = i + 1; j < nodes.length; j++) {
@@ -136,12 +154,12 @@
           const dist = Math.hypot(dx, dy);
           if (dist < LINK_DIST) {
             const alpha = (1 - dist / LINK_DIST) * linkAlphaScale;
-            ctx.strokeStyle = `rgba(${a.rgb}, ${alpha.toFixed(3)})`;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(b.x, b.y);
-            ctx.stroke();
+            drawCtx.strokeStyle = `rgba(${a.rgb}, ${alpha.toFixed(3)})`;
+            drawCtx.lineWidth = 1;
+            drawCtx.beginPath();
+            drawCtx.moveTo(a.x, a.y);
+            drawCtx.lineTo(b.x, b.y);
+            drawCtx.stroke();
             if (activeLinks.length < 48) activeLinks.push([a, b]);
           }
         }
@@ -158,44 +176,44 @@
         if (p.t >= 1) { pulses.splice(i, 1); continue; }
         const px = p.a.x + (p.b.x - p.a.x) * p.t;
         const py = p.a.y + (p.b.y - p.a.y) * p.t;
-        const grad = ctx.createRadialGradient(px, py, 0, px, py, 8);
+        const grad = drawCtx.createRadialGradient(px, py, 0, px, py, 8);
         grad.addColorStop(0, `rgba(${p.rgb}, 0.65)`);
         grad.addColorStop(1, `rgba(${p.rgb}, 0)`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(px, py, 8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = `rgba(${p.rgb}, 0.85)`;
-        ctx.beginPath();
-        ctx.arc(px, py, 2.1, 0, Math.PI * 2);
-        ctx.fill();
+        drawCtx.fillStyle = grad;
+        drawCtx.beginPath();
+        drawCtx.arc(px, py, 8, 0, Math.PI * 2);
+        drawCtx.fill();
+        drawCtx.fillStyle = `rgba(${p.rgb}, 0.85)`;
+        drawCtx.beginPath();
+        drawCtx.arc(px, py, 2.1, 0, Math.PI * 2);
+        drawCtx.fill();
       }
 
       // Breathing glow nodes
       for (const n of nodes) {
         const breath = 0.72 + 0.28 * Math.sin(now * n.speed + n.phase);
         const glowR = n.r * 3.4;
-        const grad = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, glowR);
+        const grad = drawCtx.createRadialGradient(n.x, n.y, 0, n.x, n.y, glowR);
         grad.addColorStop(0, `rgba(${n.rgb}, ${(nodeAlphaScale * 0.55 * breath).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${n.rgb}, 0)`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, glowR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = `rgba(${n.rgb}, ${(nodeAlphaScale * breath).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-        ctx.fill();
+        drawCtx.fillStyle = grad;
+        drawCtx.beginPath();
+        drawCtx.arc(n.x, n.y, glowR, 0, Math.PI * 2);
+        drawCtx.fill();
+        drawCtx.fillStyle = `rgba(${n.rgb}, ${(nodeAlphaScale * breath).toFixed(3)})`;
+        drawCtx.beginPath();
+        drawCtx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        drawCtx.fill();
       }
     }
 
-    function loop(now) {
+    function loop(now: number): void {
       if (stopped || document.hidden) return;
       drawFrame(now * 0.1, true);
       rafId = globalThis.requestAnimationFrame(loop);
     }
 
-    function onMove(e) { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; }
+    function onMove(e: PointerEvent): void { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; }
     function onLeave() { mouse.active = false; }
     function onVis() {
       if (stopped || reducedMotion) return;
@@ -291,8 +309,8 @@
       if (!thead || !tbody) return;
       const ths = Array.from(thead.querySelectorAll('th'));
       const rows = Array.from(tbody.querySelectorAll('tr')).filter(r => !r.querySelector('td[colspan]'));
-      const card = table.closest('section.card, .card');
-      const scrollWrap = table.closest('.table-scroll, .device-syslog-table');
+      const card = table.closest<HTMLElement>('section.card, .card');
+      const scrollWrap = table.closest<HTMLElement>('.table-scroll, .device-syslog-table');
       if (card && !isOverview) card.classList.add('tnac-list-card');
 
       // 1. Sortable column headers (skip Actions column)
@@ -328,7 +346,8 @@
 
       // 2. Hover-reveal Copy icon on IPv4 cells
       rows.forEach(row => {
-        Array.from(row.children).forEach(td => {
+        Array.from(row.children).forEach(cell => {
+          const td = cell as HTMLElement;
           if (td.dataset.tnacIpBound) return;
           const codeEl = td.querySelector('code');
           const raw = (codeEl ? codeEl.textContent : td.textContent || '').trim();
@@ -385,7 +404,7 @@
           else if (/\benabled\b|\bactive\b|\bpass\b|\ballow\b|\bcommitted\b/.test(txt)) cEnabled++;
         });
         const sig = `${rows.length}:${cEnabled}:${cDisabled}:${cNoKey}:${cLocked}`;
-        let bar = card.querySelector(':scope > .tnac-unified-bar');
+        let bar = card.querySelector<HTMLElement>(':scope > .tnac-unified-bar');
         if (!bar) {
           bar = document.createElement('div');
           bar.className = 'tnac-unified-bar';
@@ -461,11 +480,11 @@
         card && (card.querySelector('.table-pagination, .pagination, .log-pagination, [aria-label*="Pagination" i], select[aria-label*="page" i]') || /per page|mỗi trang/i.test(card.textContent || ''))
       );
       if (scrollWrap && rows.length > 0 && !hasBuiltInPager) {
-        let footer = scrollWrap.nextElementSibling;
+        let footer = scrollWrap.nextElementSibling as HTMLElement | null;
         if (!footer || !footer.classList.contains('tnac-table-footer')) {
           footer = document.createElement('div');
           footer.className = 'tnac-table-footer';
-          scrollWrap.parentNode.insertBefore(footer, scrollWrap.nextSibling);
+          scrollWrap.parentNode?.insertBefore(footer, scrollWrap.nextSibling);
         }
         const countText = `Showing 1–${rows.length} of ${rows.length}`;
         if (footer.dataset.tnacCount !== String(rows.length)) {
@@ -480,10 +499,10 @@
     });
   }
 
-  function mountSidebarFooter(sysMeta) {
+  function mountSidebarFooter(sysMeta?: string): void {
     const sidebar = document.querySelector('aside.sidebar');
     if (!sidebar) return;
-    let foot = sidebar.querySelector('.tnac-sidebar-footer');
+    let foot = sidebar.querySelector<HTMLElement>('.tnac-sidebar-footer');
     if (!foot) {
       foot = document.createElement('div');
       foot.className = 'tnac-sidebar-footer';
@@ -505,7 +524,7 @@
   }
 
   let mountScheduled = false;
-  let domObs = null;
+  let domObs: MutationObserver | null = null;
 
   function runMountAll() {
     mountScheduled = false;

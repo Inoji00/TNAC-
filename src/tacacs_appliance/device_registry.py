@@ -310,7 +310,7 @@ class DeviceRegistry(DeviceSecretProvider):
                 scope = load_scope(connection, self.tenant, actor)
                 previous = connection.execute(
                     "SELECT secret_cipher,secret_fingerprint,description,location_id,device_type_id,deleted,"
-                    "name,enabled,shell_group,privilege,access_mappings FROM network_devices WHERE tenant_id=%s AND address=%s FOR UPDATE",
+                    "name,enabled,shell_group,privilege,access_mappings,access_group_id FROM network_devices WHERE tenant_id=%s AND address=%s FOR UPDATE",
                     (self.tenant, address),
                 ).fetchone()
                 exists = previous is not None and not previous[5]
@@ -332,6 +332,21 @@ class DeviceRegistry(DeviceSecretProvider):
                     "device_type_id", previous[4] if previous else None
                 )
                 if scope is not None:
+                    if "access_group_id" in payload:
+                        prev_agid = (
+                            str(previous[11])
+                            if previous is not None
+                            and len(previous) > 11
+                            and previous[11]
+                            else None
+                        )
+                        req_agid = (
+                            str(payload["access_group_id"])
+                            if payload["access_group_id"] is not None
+                            else None
+                        )
+                        if not exists or req_agid != prev_agid:
+                            raise PermissionError("permission denied")
                     require_device_scope(scope, location, device_type)
                     if exists:
                         if (name, text, str(location), str(device_type)) != (
@@ -509,6 +524,15 @@ class DeviceRegistry(DeviceSecretProvider):
                     details["changed_fields"] = [
                         key for key, (old, new) in fields.items() if old != new
                     ]
+                    if "access_group_id" in payload:
+                        prev_agid = (
+                            str(previous[11])
+                            if len(previous) > 11 and previous[11]
+                            else None
+                        )
+                        new_agid = str(access_group) if access_group else None
+                        if prev_agid != new_agid:
+                            details["changed_fields"].append("access_group")
                     if secret and (
                         previous[1] is None
                         or not hmac.compare_digest(bytes(previous[1]), fingerprint)

@@ -1,25 +1,110 @@
-// @ts-nocheck — Modularized from legacy web-admins.js; strict typing in progress.
 import type { OverviewDashboardProps } from "./types";
 export type { OverviewDashboardProps };
 
+type DashboardWindow = "24h" | "7d" | "30d";
+
+interface DashboardActivityRow {
+  hour: string;
+  action?: string;
+  result?: string;
+  count: number;
+}
+
+interface DashboardDailyAuthRow {
+  day: string;
+  passed?: number;
+  failed?: number;
+}
+
+interface DashboardFailRow {
+  username?: string;
+  device?: string;
+  count: number;
+}
+
+interface DashboardRecentRow {
+  action: string;
+  source?: string;
+  actor?: string;
+  target?: string;
+  target_name?: string;
+  source_ip?: string;
+  result?: string;
+  timestamp: string;
+}
+
+interface DashboardPayload {
+  observed_at?: string;
+  version?: string;
+  activity?: DashboardActivityRow[];
+  daily_auth?: DashboardDailyAuthRow[];
+  failure_summary?: {
+    total?: number;
+    users?: number;
+    source_ips?: number;
+  };
+  failures?: DashboardFailRow[];
+  inventory?: {
+    devices?: number;
+    enabled_devices?: number;
+    users?: number;
+    groups?: number;
+    locked_users?: number;
+  };
+  recent?: DashboardRecentRow[];
+}
+
+interface DeploymentSystemInfo {
+  uptime_seconds?: number | null;
+  cpu_percent?: number | null;
+  memory_percent?: number | null;
+  disk_percent?: number | null;
+}
+
+interface DeploymentPayload {
+  state?: string;
+  observed_at?: string;
+  system?: DeploymentSystemInfo | null;
+  live_resources?: {
+    observed_at?: string;
+    system?: DeploymentSystemInfo | null;
+  } | null;
+  services?: Record<string, string>;
+  probe_latency_ms?: Record<string, number>;
+  service_started_at?: Record<string, string>;
+}
+
+interface ChartBarBucket {
+  key: string;
+  label: string;
+  fullLabel: string;
+  pass: number;
+  fail: number;
+  isCurrent: boolean;
+}
+
+type IconName = "checkShield" | "alertShield" | "server" | "switch" | "activity" | "cpu" | "layers" | "clock";
+
 window.TnacOverviewDashboard = function TnacOverviewDashboard({
-  data,
-  deployment,
+  data: rawData,
+  deployment: rawDeployment,
   error,
   busy,
   navigate,
   hooks,
   jsx,
   jsxs,
-  Fragment,
   t,
   language,
   formatTime,
-}) {
-  const {useState, useEffect, useMemo} = hooks;
-  const [win, setWin] = useState('24h'); // '24h' | '7d' | '30d'
-  const [winCache, setWinCache] = useState({});
-  const [hoverKey, setHoverKey] = useState(null);
+}: OverviewDashboardProps) {
+  const data = rawData as DashboardPayload | null | undefined;
+  const deployment = rawDeployment as DeploymentPayload | null | undefined;
+  const {useState, useEffect} = hooks;
+  const useMemo = hooks.useMemo ?? (<T,>(factory: () => T, _deps?: readonly unknown[]): T => factory());
+  const [win, setWin] = useState<DashboardWindow>('24h'); // '24h' | '7d' | '30d'
+  const [winCache, setWinCache] = useState<Partial<Record<DashboardWindow, DashboardPayload>>>({});
+  const [hoverKey, setHoverKey] = useState<string | null>(null);
   const countProg = 1;
 
   // Fetch matching window data (7d / 30d) so Top Failed Auth & 30d chart stay 100% in sync
@@ -27,7 +112,7 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
     if (win === '24h') return;
     let alive = true;
     fetch(`/api/dashboard?window=${encodeURIComponent(win)}`, {credentials: 'same-origin', cache: 'no-store'})
-      .then(r => (r.ok ? r.json() : null))
+      .then(r => (r.ok ? (r.json() as Promise<DashboardPayload>) : null))
       .then(json => {
         if (alive && json) setWinCache(prev => ({...prev, [win]: json}));
       })
@@ -35,12 +120,12 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
     return () => { alive = false; };
   }, [win, data?.observed_at]);
 
-  const activeData = win === '24h' ? data : (winCache[win] || data);
+  const activeData: DashboardPayload | null | undefined = win === '24h' ? data : (winCache[win] || data);
 
   const numFmt = useMemo(() => new Intl.NumberFormat(language || 'en-US'), [language]);
 
   // Build consistent time-series buckets for 24h / 7d / 30d
-  const series = useMemo(() => {
+  const series = useMemo<Record<DashboardWindow, ChartBarBucket[]>>(() => {
     const base = new Date(data?.observed_at ?? Date.now());
     base.setUTCMinutes(0, 0, 0);
 
@@ -54,7 +139,7 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
         fail: hits.filter(a => a.result === 'fail').reduce((s, a) => s + a.count, 0),
       };
     });
-    const b24 = Array.from({length: 12}, (_, i) => {
+    const b24: ChartBarBucket[] = Array.from({length: 12}, (_, i) => {
       const a = h24[i * 2];
       const b = h24[i * 2 + 1];
       const lbl = formatTime ? formatTime(b.dt.toISOString()).slice(-8, -3) : `${String(b.dt.getUTCHours()).padStart(2, '0')}:00`;
@@ -71,7 +156,7 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
     const dUtc7 = new Date(base.getTime() + 7 * 3600000);
     dUtc7.setUTCHours(0, 0, 0, 0);
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const makeDays = count => Array.from({length: count}, (_, idx) => {
+    const makeDays = (count: number): ChartBarBucket[] => Array.from({length: count}, (_, idx) => {
       const dt = new Date(dUtc7.getTime() - (count - 1 - idx) * 86400000);
       const isoDay = dt.toISOString().slice(0, 10);
       const found = (activeData?.daily_auth || []).find(d => d.day === isoDay);
@@ -90,7 +175,7 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
     const b7 = makeDays(7);
     // 30d grouped into 10 three-day buckets from real 30-day daily_auth
     const raw30 = makeDays(30);
-    const d30 = Array.from({length: 10}, (_, g) => {
+    const d30: ChartBarBucket[] = Array.from({length: 10}, (_, g) => {
       const slice = raw30.slice(g * 3, g * 3 + 3);
       const first = slice[0];
       const last = slice[slice.length - 1];
@@ -112,8 +197,8 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
   const totalAuth = totalPass + totalFail;
   const successRate = totalAuth > 0 ? Math.round((totalPass / totalAuth) * 100) : 100;
   const maxBar = Math.max(1, ...bars.map(b => b.pass + b.fail));
-  const highestKey = useMemo(() => {
-    let best = null;
+  const highestKey = useMemo<string | null>(() => {
+    let best: string | null = null;
     let bestVal = 0;
     bars.forEach(b => {
       const v = b.pass + b.fail;
@@ -128,7 +213,7 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
   const curPass = bars.slice(half).reduce((s, b) => s + b.pass, 0);
   const prevFail = bars.slice(0, half).reduce((s, b) => s + b.fail, 0);
   const curFail = bars.slice(half).reduce((s, b) => s + b.fail, 0);
-  const deltaPct = (cur, prev) => {
+  const deltaPct = (cur: number, prev: number) => {
     if (prev === 0 && cur === 0) return {txt: '0% steady', dir: 'flat'};
     if (prev === 0) return {txt: `+${cur} new`, dir: 'up'};
     const pct = Math.round(((cur - prev) / prev) * 100);
@@ -140,19 +225,20 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
   // Deployment / Services / Resources
   const isSnap = deployment?.state === 'snapshot';
   const sysInfo = deployment?.live_resources?.system ?? (isSnap ? deployment?.system : null);
-  const svcKeys = [
+  const svcKeys: [string, string][] = [
     ['app', 'TACACS+'],
     ['admin', 'Web Admin'],
     ['proxy', 'HTTPS Proxy'],
     ['postgres', 'PostgreSQL'],
   ];
   const services = svcKeys.map(([key, label]) => {
-    const statusStr = isSnap ? deployment?.services?.[key] : null;
-    const online = ['healthy', 'unhealthy', 'starting', 'running'].includes(statusStr);
-    const offline = ['exited', 'created', 'paused', 'restarting', 'dead', 'removing', 'missing'].includes(statusStr);
+    const statusStr = isSnap ? deployment?.services?.[key] ?? null : null;
+    const online = statusStr != null && ['healthy', 'unhealthy', 'starting', 'running'].includes(statusStr);
+    const offline = statusStr != null && ['exited', 'created', 'paused', 'restarting', 'dead', 'removing', 'missing'].includes(statusStr);
     const ok = statusStr ? online : Boolean(data);
-    const latency = online && typeof deployment?.probe_latency_ms?.[key] === 'number'
-      ? deployment.probe_latency_ms[key].toFixed(1)
+    const latencyVal = deployment?.probe_latency_ms?.[key];
+    const latency = online && typeof latencyVal === 'number'
+      ? latencyVal.toFixed(1)
       : null;
     const started = online ? deployment?.service_started_at?.[key] : null;
     let ago = '';
@@ -177,8 +263,8 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
     return d > 0 ? `up ${d}d ${h}h` : `up ${h}h`;
   }, [sysInfo]);
 
-  const iconSvg = (name, size = 18) => {
-    const paths = {
+  const iconSvg = (name: IconName, size = 18) => {
+    const paths: Record<IconName, string> = {
       checkShield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z M9 12l2 2 4-4',
       alertShield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z M12 8v4 M12 16h.01',
       server: 'M4 5h16v5H4z M4 14h16v5H4z M8 7.5h.01 M8 16.5h.01',
@@ -203,7 +289,7 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
   };
 
   // Mini rounded bar sparkline (8-10 bars, 4px wide, 6px radius, no axes)
-  const miniSpark = (vals, tone) => {
+  const miniSpark = (vals: number[], tone: string) => {
     const mx = Math.max(1, ...vals);
     return jsx('div', {
       className: `tnac-spark tnac-spark-${tone}`,
@@ -218,7 +304,7 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
   const failRows = activeData?.failures || [];
   const maxFailRow = Math.max(1, ...failRows.map(r => r.count || 0));
 
-  const resColor = v => (v == null ? 'good' : v > 85 ? 'bad' : v >= 70 ? 'warn' : 'good');
+  const resColor = (v: number | null) => (v == null ? 'good' : v > 85 ? 'bad' : v >= 70 ? 'warn' : 'good');
   const updatedTime = data?.observed_at && formatTime ? formatTime(data.observed_at).slice(-8) : '';
   const resObserved = deployment?.live_resources?.observed_at ?? (isSnap ? deployment?.observed_at : null);
   const resUpdatedTime = resObserved && formatTime ? formatTime(resObserved).slice(-8) : updatedTime;
@@ -494,7 +580,7 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
                         className: 'tnac-win-seg',
                         role: 'group',
                         'aria-label': 'Time window',
-                        children: ['24h', '7d', '30d'].map(w => jsx('button', {
+                        children: (['24h', '7d', '30d'] as DashboardWindow[]).map(w => jsx('button', {
                           type: 'button',
                           className: `tnac-win-btn${win === w ? ' is-active' : ''}`,
                           'aria-pressed': win === w ? 'true' : 'false',
@@ -720,11 +806,11 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
               }),
               jsx('div', {
                 className: 'tnac-res-list',
-                children: [
+                children: ([
                   ['CPU', sysInfo?.cpu_percent],
                   ['Memory', sysInfo?.memory_percent],
                   ['Docker storage', sysInfo?.disk_percent],
-                ].map(([lbl, val]) => {
+                ] as [string, number | null | undefined][]).map(([lbl, val]) => {
                   const pct = val != null ? Math.min(100, Math.max(0, Number(val))) : null;
                   const tone = resColor(pct);
                   return jsxs('div', {
@@ -766,13 +852,13 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
               }),
               jsx('div', {
                 className: 'tnac-inv-grid',
-                children: [
+                children: ([
                   ['Devices', inv.devices, () => navigate('network'), false],
                   ['Active devices', inv.enabled_devices, () => { window.location.hash = '/devices?status=enabled'; }, false],
                   ['Users', inv.users, () => navigate('identity'), false],
                   ['User groups', inv.groups, () => navigate('groups'), false],
                   ['Locked accounts', inv.locked_users, () => navigate('identity'), true],
-                ].map(([lbl, val, fn, fullWidth]) => jsxs('button', {
+                ] as [string, number | undefined, () => void, boolean][]).map(([lbl, val, fn, fullWidth]) => jsxs('button', {
                   type: 'button',
                   className: `secondary tnac-inv-tile${fullWidth ? ' is-wide' : ''}${fullWidth && (val ?? 0) > 0 ? ' is-warn' : ''}`,
                   onClick: fn,
@@ -829,7 +915,7 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
               }),
             ],
           }),
-          data?.recent?.length > 0
+          (data?.recent?.length ?? 0) > 0
             ? jsxs('div', {
                 className: 'tnac-changes-list',
                 children: [
@@ -846,7 +932,7 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
                       jsx('span', {style: {textAlign: 'right'}, children: t('Time (UTC+07:00)')}),
                     ],
                   }),
-                  ...data.recent.slice(0, 6).map((r, i) => {
+                  ...(data?.recent ?? []).slice(0, 6).map((r, i) => {
                     const resLower = String(r.result || '').toLowerCase();
                     const resTone = ['pass', 'allow', 'success', 'committed'].includes(resLower)
                       ? 'good'
@@ -872,7 +958,7 @@ window.TnacOverviewDashboard = function TnacOverviewDashboard({
                       onClick: () => navigate('audit'),
                       role: 'button',
                       tabIndex: 0,
-                      onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate('audit'); } },
+                      onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate('audit'); } },
                       children: [
                         jsxs('div', {
                           className: 'tnac-change-act-col',

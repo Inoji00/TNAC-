@@ -19,6 +19,7 @@ for (const sym of [
   "TnacOverviewDashboard",
   "TnacConfigBackupsPanel",
   "TnacDocumentationPanel",
+  "TnacComplianceReportPanel",
 ]) {
   assert.ok(bundle.includes(sym), `Missing exported addon symbol: ${sym}`);
 }

@@ -9,6 +9,11 @@ from uuid import UUID
 import psycopg
 from .runtime import read_secret
 from .alert_storage import ACTIVITY_EVENTS, EVENTS
+from .compliance_report import (
+    VALID_WINDOWS,
+    collect_compliance_data,
+    format_webhook_summary,
+)
 from .slack_activity import read_activity
 
 
@@ -20,8 +25,10 @@ def main():
         control = json.loads(raw) if raw else {}
         after = control.get("after")
         events = control.get("events", [])
+        compliance_window = control.get("compliance_window")
+        compliance_name = control.get("compliance_name", "TNAC+")
         if (
-            set(control) - {"after", "events"}
+            set(control) - {"after", "events", "compliance_window", "compliance_name"}
             or (
                 after is not None
                 and (type(after) is not int or after < 0 or after > 9223372036854775807)
@@ -29,6 +36,11 @@ def main():
             or not isinstance(events, list)
             or len(events) > len(EVENTS)
             or any(event not in EVENTS for event in events)
+            or (
+                compliance_window is not None and compliance_window not in VALID_WINDOWS
+            )
+            or not isinstance(compliance_name, str)
+            or len(compliance_name) > 64
         ):
             raise ValueError("invalid alert control")
         config = tomllib.loads(
@@ -66,19 +78,26 @@ def main():
                     if set(events) & set(ACTIVITY_EVENTS)
                     else {}
                 )
+                compliance_summary = (
+                    format_webhook_summary(
+                        collect_compliance_data(
+                            connection, tenant, window=compliance_window
+                        ),
+                        installation_name=compliance_name,
+                    )
+                    if compliance_window is not None
+                    else None
+                )
         if len(locked) > 512:
             raise ValueError("account alert limit exceeded")
-        print(
-            json.dumps(
-                {
-                    "locked": {
-                        str(identifier): username for identifier, username in locked
-                    },
-                    "failures": failures,
-                    **activity,
-                }
-            )
-        )
+        payload = {
+            "locked": {str(identifier): username for identifier, username in locked},
+            "failures": failures,
+            **activity,
+        }
+        if compliance_summary is not None:
+            payload["compliance_summary"] = compliance_summary
+        print(json.dumps(payload))
         return 0
     except Exception:
         print("Alert facts unavailable.")

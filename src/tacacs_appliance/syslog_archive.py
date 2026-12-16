@@ -80,6 +80,9 @@ def write_day(db, directory, source, day, cutoff, high_id):
             Path(temp.name).unlink(missing_ok=True)
 
 
+MAX_ARCHIVE_SOURCES = 4096
+
+
 def refresh_archives(db, root, cursor, now, retention):
     # Capture an upper bound so another thread can keep ingesting while files are built.
     high_id = db.execute("SELECT coalesce(max(id), 0) FROM events").fetchone()[0]
@@ -91,6 +94,14 @@ def refresh_archives(db, root, cursor, now, retention):
     rebuild = cursor == 0 or cursor > high_id
     if rebuild:
         cursor = 0
+    existing_sources = {
+        directory.name
+        for directory in root.iterdir()
+        if not directory.is_symlink()
+        and directory.is_dir()
+        and valid_source(directory.name)
+    }
+    tracked_sources = set(existing_sources)
     affected = set()
     while cursor < high_id:
         rows = db.execute(
@@ -102,6 +113,10 @@ def refresh_archives(db, root, cursor, now, retention):
             break
         for row_id, source, received in rows:
             if valid_source(source):
+                if source not in tracked_sources:
+                    if len(tracked_sources) >= MAX_ARCHIVE_SOURCES:
+                        continue
+                    tracked_sources.add(source)
                 affected.add((source, day_for(received)))
         cursor = rows[-1][0]
     for directory in root.iterdir():

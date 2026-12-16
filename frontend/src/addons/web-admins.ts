@@ -1,29 +1,102 @@
-// @ts-nocheck — Modularized from legacy web-admins.js; strict typing in progress.
-import type { UserWebAccessProps, WebAdminsProps } from "./types";
+import type { UserWebAccessProps, WebAccessProfile, WebAdminsProps } from "./types";
 export type { UserWebAccessProps, WebAdminsProps };
 
-globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
-  const t = (en, vi) => vietnamese ? vi : en;
-  const [data, setData] = hooks.useState(null);
-  const [busy, setBusy] = hooks.useState(false);
-  const [toast, setToast] = hooks.useState(null);
-  const [modalMode, setModalMode] = hooks.useState(null); // null | 'create' | 'edit'
-  const [editMember, setEditMember] = hooks.useState(null);
-  const [username, setUsername] = hooks.useState('');
-  const [password, setPassword] = hooks.useState('');
-  const [showPass, setShowPass] = hooks.useState(false);
-  const [rolePreset, setRolePreset] = hooks.useState('super_admin');
-  const [features, setFeatures] = hooks.useState([]);
-  const [scopeMode, setScopeMode] = hooks.useState('all');
-  const [scopeTab, setScopeTab] = hooks.useState('groups'); // 'groups' | 'devices'
-  const [groupIds, setGroupIds] = hooks.useState([]);
-  const [deviceAddrs, setDeviceAddrs] = hooks.useState([]);
-  const [groupQuery, setGroupQuery] = hooks.useState('');
-  const [deviceQuery, setDeviceQuery] = hooks.useState('');
-  const [confirmAction, setConfirmAction] = hooks.useState(null);
+type PresetKey = "super_admin" | "soc_viewer" | "site_operator" | "user_helpdesk" | "custom";
+type ScopeMode = "all" | "scoped";
+type ScopeTab = "groups" | "devices";
+type ModalMode = "create" | "edit" | null;
+type AdminOperation = "disable" | "enable" | "unlock";
+
+interface WebAdminGroup {
+  id: string;
+  name: string;
+}
+
+interface WebAdminDevice {
+  name: string;
+  address: string;
+}
+
+interface WebAdminMember {
+  id: string;
+  username: string;
+  enabled?: boolean;
+  locked?: boolean;
+  installation?: boolean;
+  device_user?: boolean;
+  access?: WebAccessProfile | null;
+}
+
+interface WebAdminsPayload {
+  actor: string;
+  items: WebAdminMember[];
+  available_groups?: WebAdminGroup[];
+  available_devices?: WebAdminDevice[];
+}
+
+interface WebAdminToast {
+  text: string;
+  error: boolean;
+}
+
+interface ConfirmAdminAction {
+  member: WebAdminMember;
+  operation: AdminOperation;
+  label: string;
+  danger: boolean;
+}
+
+interface PresetMeta {
+  label: string;
+  desc: string;
+  features: string[];
+  badgeBg?: string;
+  badgeColor?: string;
+  badgeBorder?: string;
+}
+
+interface AccessSavePayload {
+  role_preset: string;
+  scope_mode: ScopeMode;
+  features?: string[];
+  device_group_ids?: string[];
+  device_addresses?: string[];
+}
+
+interface WebAdminUserRecord {
+  id: string;
+  username: string;
+  editable?: boolean;
+  console_permissions?: string[];
+  web_access?: WebAccessProfile | null;
+}
+
+type ChangeEventLike = { target: { value: string; checked?: boolean } };
+type ClickBackdropEvent = { target: EventTarget | null; currentTarget: EventTarget | null };
+type SubmitEventLike = { preventDefault: () => void };
+
+globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}: WebAdminsProps) {
+  const t = (en: string, vi: string): string => vietnamese ? vi : en;
+  const [data, setData] = hooks.useState<WebAdminsPayload | null>(null);
+  const [busy, setBusy] = hooks.useState<boolean>(false);
+  const [toast, setToast] = hooks.useState<WebAdminToast | null>(null);
+  const [modalMode, setModalMode] = hooks.useState<ModalMode>(null); // null | 'create' | 'edit'
+  const [editMember, setEditMember] = hooks.useState<WebAdminMember | null>(null);
+  const [username, setUsername] = hooks.useState<string>('');
+  const [password, setPassword] = hooks.useState<string>('');
+  const [showPass, setShowPass] = hooks.useState<boolean>(false);
+  const [rolePreset, setRolePreset] = hooks.useState<PresetKey>('super_admin');
+  const [features, setFeatures] = hooks.useState<string[]>([]);
+  const [scopeMode, setScopeMode] = hooks.useState<ScopeMode>('all');
+  const [scopeTab, setScopeTab] = hooks.useState<ScopeTab>('groups'); // 'groups' | 'devices'
+  const [groupIds, setGroupIds] = hooks.useState<string[]>([]);
+  const [deviceAddrs, setDeviceAddrs] = hooks.useState<string[]>([]);
+  const [groupQuery, setGroupQuery] = hooks.useState<string>('');
+  const [deviceQuery, setDeviceQuery] = hooks.useState<string>('');
+  const [confirmAction, setConfirmAction] = hooks.useState<ConfirmAdminAction | null>(null);
   const endpoint = '/api/web-admins';
 
-  const PRESETS = {
+  const PRESETS: Record<PresetKey, PresetMeta> = {
     super_admin: {
       label: t('Admin', 'Admin (Toàn quyền)'),
       desc: t('Full Web UI access across all features, devices, and administrators.', 'Toàn quyền trên Web UI: mọi tính năng, thiết bị và tài khoản quản trị.'),
@@ -84,7 +157,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
 
   hooks.useEffect(() => {
     if (!modalMode && !confirmAction) return;
-    const onKey = e => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) {
         setModalMode(null);
         setConfirmAction(null);
@@ -94,12 +167,12 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     return () => globalThis.removeEventListener('keydown', onKey);
   }, [modalMode, confirmAction, busy]);
 
-  async function save(fields, successMsg) {
+  async function save(fields: Record<string, unknown>, successMsg?: string): Promise<boolean> {
     setBusy(true);
     try {
       const session = await fetch('/api/session', {cache: 'no-store'});
       if (!session.ok) throw Error();
-      const {csrf_token} = await session.json();
+      const {csrf_token} = (await session.json()) as { csrf_token: string };
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf_token},
@@ -120,7 +193,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     }
   }
 
-  function applyPreset(presetKey) {
+  function applyPreset(presetKey: PresetKey): void {
     setRolePreset(presetKey);
     const p = PRESETS[presetKey] || PRESETS.custom;
     setFeatures([...p.features]);
@@ -131,7 +204,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     }
   }
 
-  function openCreate() {
+  function openCreate(): void {
     setEditMember(null);
     setUsername('');
     setPassword('');
@@ -146,8 +219,8 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     setModalMode('create');
   }
 
-  function openEdit(member) {
-    const acc = member.access || {
+  function openEdit(member: WebAdminMember): void {
+    const acc: WebAccessProfile = member.access || {
       role_preset: 'super_admin',
       features: PRESETS.super_admin.features,
       scope_mode: 'all',
@@ -155,9 +228,10 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
       device_addresses: [],
     };
     setEditMember(member);
-    setRolePreset(acc.role_preset || 'super_admin');
+    const presetKey = (acc.role_preset && acc.role_preset in PRESETS ? acc.role_preset : 'custom') as PresetKey;
+    setRolePreset(presetKey);
     setFeatures([...(acc.features || [])]);
-    setScopeMode(acc.scope_mode || 'all');
+    setScopeMode(acc.scope_mode === 'scoped' ? 'scoped' : 'all');
     setScopeTab('groups');
     setGroupIds([...(acc.device_group_ids || [])]);
     setDeviceAddrs([...(acc.device_addresses || [])]);
@@ -166,7 +240,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     setModalMode('edit');
   }
 
-  function setModuleLevel(prefix, level) {
+  function setModuleLevel(prefix: string, level: string): void {
     setRolePreset('custom');
     setFeatures(prev => {
       const next = prev.filter(f => f !== `${prefix}.view` && f !== `${prefix}.manage` && f !== 'system.manage');
@@ -176,7 +250,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     });
   }
 
-  function toggleFeature(feat) {
+  function toggleFeature(feat: string): void {
     setRolePreset('custom');
     setFeatures(prev => {
       const cleaned = prev.filter(f => f !== 'system.manage');
@@ -184,11 +258,11 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     });
   }
 
-  function toggleId(list, setter, id) {
+  function toggleId(list: string[], setter: (next: string[]) => void, id: string): void {
     setter(list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
   }
 
-  function buildAccessPayload() {
+  function buildAccessPayload(): AccessSavePayload {
     if (rolePreset === 'super_admin') {
       return {role_preset: 'super_admin', scope_mode: 'all'};
     }
@@ -201,7 +275,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     };
   }
 
-  async function handleModalSubmit(e) {
+  async function handleModalSubmit(e: SubmitEventLike): Promise<void> {
     e.preventDefault();
     const access = buildAccessPayload();
     if (access.role_preset !== 'super_admin' && (!access.features || !access.features.length)) {
@@ -223,9 +297,9 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     }
   }
 
-  function roleBadge(member) {
+  function roleBadge(member: WebAdminMember) {
     const acc = member.access || {role_preset: 'super_admin', features: PRESETS.super_admin.features};
-    const meta = PRESETS[acc.role_preset] || PRESETS.custom;
+    const meta = (acc.role_preset && acc.role_preset in PRESETS ? PRESETS[acc.role_preset as PresetKey] : PRESETS.custom);
     return jsx('span', {
       style: {
         display: 'inline-block', padding: '2px 10px', borderRadius: '999px',
@@ -238,14 +312,14 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     });
   }
 
-  function scopeBadge(member) {
+  function scopeBadge(member: WebAdminMember) {
     const acc = member.access || {scope_mode: 'all'};
     if (acc.scope_mode !== 'scoped') {
       return jsx('span', {style: {fontSize: '12px', color: '#475569'}, children: t('All devices', 'Tất cả thiết bị')});
     }
     const gc = (acc.device_group_ids || []).length;
     const dc = (acc.device_addresses || []).length;
-    const parts = [];
+    const parts: string[] = [];
     if (gc) parts.push(t(`${gc} group${gc > 1 ? 's' : ''}`, `${gc} group`));
     if (dc) parts.push(t(`${dc} device${dc > 1 ? 's' : ''}`, `${dc} thiết bị`));
     return jsx('span', {
@@ -257,7 +331,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     });
   }
 
-  function statusBadge(m) {
+  function statusBadge(m: WebAdminMember) {
     if (!m.enabled) {
       return jsx('span', {
         style: {display: 'inline-block', padding: '2px 10px', borderRadius: '999px', fontSize: '12px', fontWeight: 600, background: 'var(--neu-surface-alt)', color: 'var(--neu-muted)', border: '1px solid var(--neu-line)'},
@@ -276,17 +350,17 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     });
   }
 
-  function actionBtn(member, operation, label, danger) {
+  function actionBtn(member: WebAdminMember, operation: AdminOperation, label: string, danger: boolean) {
     return jsx('button', {
       type: 'button',
       className: danger ? 'danger' : 'secondary',
-      disabled: busy || member.id === data.actor,
+      disabled: busy || member.id === data?.actor,
       onClick: () => setConfirmAction({member, operation, label, danger}),
       children: label,
     }, operation);
   }
 
-  function levelOf(prefix) {
+  function levelOf(prefix: string): string {
     if (features.includes(`${prefix}.manage`)) return 'manage';
     if (features.includes(`${prefix}.view`)) return 'view';
     return 'none';
@@ -311,7 +385,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
 
     return jsx('div', {
       className: 'tnac-confirm-backdrop',
-      onClick: e => { if (e.target === e.currentTarget && !busy) setModalMode(null); },
+      onClick: (e: ClickBackdropEvent) => { if (e.target === e.currentTarget && !busy) setModalMode(null); },
       children: jsxs('form', {
         className: 'tnac-rbac-modal',
         role: 'dialog',
@@ -325,7 +399,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
               jsx('h3', {
                 children: isCreate
                   ? t('Add Web Console Account', 'Thêm tài khoản Web Console')
-                  : t(`Edit Access — ${editMember.username}`, `Phân quyền — ${editMember.username}`),
+                  : t(`Edit Access — ${editMember?.username ?? ''}`, `Phân quyền — ${editMember?.username ?? ''}`),
               }),
               jsx('button', {
                 type: 'button',
@@ -350,7 +424,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
                       jsx('span', {style: {display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '4px', color: '#334155'}, children: t('Username', 'Tên tài khoản')}),
                       jsx('input', {
                         value: username,
-                        onChange: e => setUsername(e.target.value),
+                        onChange: (e: ChangeEventLike) => setUsername(e.target.value),
                         placeholder: t('e.g. operator.north', 'VD: operator.bac'),
                         autoComplete: 'off',
                         required: true,
@@ -368,7 +442,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
                           jsx('input', {
                             type: showPass ? 'text' : 'password',
                             value: password,
-                            onChange: e => setPassword(e.target.value),
+                            onChange: (e: ChangeEventLike) => setPassword(e.target.value),
                             autoComplete: 'new-password',
                             required: true,
                             style: {flex: 1, margin: 0, padding: '7px 10px', fontSize: '13px'},
@@ -400,7 +474,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
                       }),
                     ],
                   }),
-                  ...['super_admin', 'soc_viewer', 'custom'].map(key => {
+                  ...(['super_admin', 'soc_viewer', 'custom'] as PresetKey[]).map(key => {
                     const meta = PRESETS[key];
                     return jsx('button', {
                       type: 'button',
@@ -468,7 +542,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
                               jsx('select', {
                                 'aria-label': label,
                                 value: levelOf(prefix),
-                                onChange: e => setModuleLevel(prefix, e.target.value),
+                                onChange: (e: ChangeEventLike) => setModuleLevel(prefix, e.target.value),
                                 children: [
                                   jsx('option', {value: 'none', children: t('Hidden', 'Ẩn')}, 'none'),
                                   jsx('option', {value: 'view', children: t('View only', 'Chỉ xem')}, 'view'),
@@ -570,7 +644,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
                                         children: [
                                           jsx('input', {
                                             value: groupQuery,
-                                            onChange: e => setGroupQuery(e.target.value),
+                                            onChange: (e: ChangeEventLike) => setGroupQuery(e.target.value),
                                             placeholder: t('Filter device groups...', 'Tìm Device Group...'),
                                             style: {margin: 0, padding: '6px 9px', fontSize: '12px'},
                                           }),
@@ -596,7 +670,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
                                         children: [
                                           jsx('input', {
                                             value: deviceQuery,
-                                            onChange: e => setDeviceQuery(e.target.value),
+                                            onChange: (e: ChangeEventLike) => setDeviceQuery(e.target.value),
                                             placeholder: t('Filter name or IP...', 'Tìm tên hoặc IP...'),
                                             style: {margin: 0, padding: '6px 9px', fontSize: '12px'},
                                           }),
@@ -751,7 +825,7 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
     renderAccessModal(),
     confirmAction && jsx('div', {
       className: 'tnac-confirm-backdrop',
-      onClick: e => { if (e.target === e.currentTarget && !busy) setConfirmAction(null); },
+      onClick: (e: ClickBackdropEvent) => { if (e.target === e.currentTarget && !busy) setConfirmAction(null); },
       children: jsxs('div', {
         className: 'tnac-confirm-modal',
         role: 'dialog',
@@ -797,24 +871,25 @@ globalThis.TnacWebAdmins = function WebAdmins({hooks, jsx, jsxs, vietnamese}) {
   ]});
 };
 
-globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs, user, self, vietnamese, onSaved}) {
-  const t = (en, vi) => vietnamese ? vi : en;
-  const [open, setOpen] = hooks.useState(false);
-  const [busy, setBusy] = hooks.useState(false);
-  const [err, setErr] = hooks.useState('');
-  const [enabled, setEnabled] = hooks.useState(false);
-  const [rolePreset, setRolePreset] = hooks.useState('soc_viewer');
-  const [features, setFeatures] = hooks.useState([]);
-  const [scopeMode, setScopeMode] = hooks.useState('all');
-  const [scopeTab, setScopeTab] = hooks.useState('groups');
-  const [groupIds, setGroupIds] = hooks.useState([]);
-  const [deviceAddrs, setDeviceAddrs] = hooks.useState([]);
-  const [availGroups, setAvailGroups] = hooks.useState([]);
-  const [availDevices, setAvailDevices] = hooks.useState([]);
-  const [groupQuery, setGroupQuery] = hooks.useState('');
-  const [deviceQuery, setDeviceQuery] = hooks.useState('');
+globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs, user: rawUser, self, vietnamese, onSaved}: UserWebAccessProps) {
+  const user = rawUser as WebAdminUserRecord;
+  const t = (en: string, vi: string): string => vietnamese ? vi : en;
+  const [open, setOpen] = hooks.useState<boolean>(false);
+  const [busy, setBusy] = hooks.useState<boolean>(false);
+  const [err, setErr] = hooks.useState<string>('');
+  const [enabled, setEnabled] = hooks.useState<boolean>(false);
+  const [rolePreset, setRolePreset] = hooks.useState<'super_admin' | 'soc_viewer' | 'custom'>('soc_viewer');
+  const [features, setFeatures] = hooks.useState<string[]>([]);
+  const [scopeMode, setScopeMode] = hooks.useState<ScopeMode>('all');
+  const [scopeTab, setScopeTab] = hooks.useState<ScopeTab>('groups');
+  const [groupIds, setGroupIds] = hooks.useState<string[]>([]);
+  const [deviceAddrs, setDeviceAddrs] = hooks.useState<string[]>([]);
+  const [availGroups, setAvailGroups] = hooks.useState<WebAdminGroup[]>([]);
+  const [availDevices, setAvailDevices] = hooks.useState<WebAdminDevice[]>([]);
+  const [groupQuery, setGroupQuery] = hooks.useState<string>('');
+  const [deviceQuery, setDeviceQuery] = hooks.useState<string>('');
 
-  const PRESETS = {
+  const PRESETS: Record<'super_admin' | 'soc_viewer' | 'custom', PresetMeta> = {
     super_admin: {
       label: t('Admin', 'Admin (Toàn quyền)'),
       desc: t('Full Web UI access across all features & devices.', 'Toàn quyền trên Web UI: mọi tính năng và thiết bị.'),
@@ -846,12 +921,12 @@ globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs,
 
   hooks.useEffect(() => {
     if (!open) return;
-    const onKey = e => { if (e.key === 'Escape' && !busy) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) setOpen(false); };
     globalThis.addEventListener('keydown', onKey);
     return () => globalThis.removeEventListener('keydown', onKey);
   }, [open, busy]);
 
-  function applyPreset(key) {
+  function applyPreset(key: 'super_admin' | 'soc_viewer' | 'custom'): void {
     setRolePreset(key);
     setFeatures([...(PRESETS[key] || PRESETS.custom).features]);
     if (key === 'super_admin') {
@@ -861,14 +936,17 @@ globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs,
     }
   }
 
-  async function openModal() {
+  async function openModal(): Promise<void> {
     setErr('');
     setEnabled(!!acc);
     if (acc) {
-      const p = PRESETS[acc.role_preset] ? acc.role_preset : 'custom';
+      const p: 'super_admin' | 'soc_viewer' | 'custom' =
+        acc.role_preset === 'super_admin' || acc.role_preset === 'soc_viewer' || acc.role_preset === 'custom'
+          ? acc.role_preset
+          : 'custom';
       setRolePreset(p);
       setFeatures([...(acc.features || PRESETS[p].features)]);
-      setScopeMode(acc.scope_mode || 'all');
+      setScopeMode(acc.scope_mode === 'scoped' ? 'scoped' : 'all');
       setGroupIds([...(acc.device_group_ids || [])]);
       setDeviceAddrs([...(acc.device_addresses || [])]);
     } else {
@@ -884,20 +962,20 @@ globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs,
     try {
       const res = await fetch('/api/web-admins', {cache: 'no-store'});
       if (res.ok) {
-        const d = await res.json();
+        const d = (await res.json()) as WebAdminsPayload;
         setAvailGroups(d.available_groups || []);
         setAvailDevices(d.available_devices || []);
       }
     } catch {}
   }
 
-  function levelOf(prefix) {
+  function levelOf(prefix: string): string {
     if (features.includes(`${prefix}.manage`)) return 'manage';
     if (features.includes(`${prefix}.view`)) return 'view';
     return 'none';
   }
 
-  function setModuleLevel(prefix, level) {
+  function setModuleLevel(prefix: string, level: string): void {
     setRolePreset('custom');
     setFeatures(prev => {
       const next = prev.filter(f => f !== `${prefix}.view` && f !== `${prefix}.manage` && f !== 'system.manage');
@@ -907,7 +985,7 @@ globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs,
     });
   }
 
-  function toggleFeature(feat) {
+  function toggleFeature(feat: string): void {
     setRolePreset('custom');
     setFeatures(prev => {
       const cleaned = prev.filter(f => f !== 'system.manage');
@@ -915,14 +993,14 @@ globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs,
     });
   }
 
-  function toggleId(list, setter, id) {
+  function toggleId(list: string[], setter: (next: string[]) => void, id: string): void {
     setter(list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
   }
 
-  async function submit(e) {
+  async function submit(e: SubmitEventLike): Promise<void> {
     e.preventDefault();
     setErr('');
-    const body = {subject: user.id, enabled};
+    const body: { subject: string; enabled: boolean; access?: AccessSavePayload } = {subject: user.id, enabled};
     if (enabled) {
       if (rolePreset === 'super_admin') {
         body.access = {role_preset: 'super_admin', scope_mode: 'all'};
@@ -1006,7 +1084,7 @@ globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs,
       }),
       open && jsx('div', {
         className: 'tnac-confirm-backdrop',
-        onClick: e => { if (e.target === e.currentTarget && !busy) setOpen(false); },
+        onClick: (e: ClickBackdropEvent) => { if (e.target === e.currentTarget && !busy) setOpen(false); },
         children: jsxs('form', {
           className: 'tnac-rbac-modal',
           role: 'dialog',
@@ -1029,11 +1107,11 @@ globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs,
                     jsxs('label', {
                       className: enabled ? 'tnac-rbac-pill active' : 'tnac-rbac-pill',
                       children: [
-                        jsx('input', {type: 'checkbox', checked: enabled, onChange: e => setEnabled(e.target.checked)}),
+                        jsx('input', {type: 'checkbox', checked: enabled, onChange: (e: ChangeEventLike) => setEnabled(Boolean(e.target.checked))}),
                         t('Allow Web Console sign-in', 'Cho phép đăng nhập Web Console'),
                       ],
                     }),
-                    enabled && ['super_admin', 'soc_viewer', 'custom'].map(key => jsx('button', {
+                    enabled && (['super_admin', 'soc_viewer', 'custom'] as ('super_admin' | 'soc_viewer' | 'custom')[]).map(key => jsx('button', {
                       type: 'button',
                       className: rolePreset === key ? '' : 'secondary',
                       onClick: () => applyPreset(key),
@@ -1100,7 +1178,7 @@ globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs,
                                   jsx('select', {
                                     'aria-label': label,
                                     value: levelOf(prefix),
-                                    onChange: e => setModuleLevel(prefix, e.target.value),
+                                    onChange: (e: ChangeEventLike) => setModuleLevel(prefix, e.target.value),
                                     children: [
                                       jsx('option', {value: 'none', children: t('Hidden', 'Ẩn')}, 'none'),
                                       jsx('option', {value: 'view', children: t('View only', 'Chỉ xem')}, 'view'),
@@ -1172,7 +1250,7 @@ globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs,
                                         ? jsxs('div', {
                                             style: {display: 'grid', gap: '6px'},
                                             children: [
-                                              jsx('input', {value: groupQuery, onChange: e => setGroupQuery(e.target.value), placeholder: t('Filter groups...', 'Tìm group...'), style: {margin: 0, padding: '6px 9px', fontSize: '12px'}}),
+                                              jsx('input', {value: groupQuery, onChange: (e: ChangeEventLike) => setGroupQuery(e.target.value), placeholder: t('Filter groups...', 'Tìm group...'), style: {margin: 0, padding: '6px 9px', fontSize: '12px'}}),
                                               jsx('div', {
                                                 className: 'tnac-rbac-list',
                                                 children: filteredGroups.length
@@ -1184,7 +1262,7 @@ globalThis.TnacUserWebAccessCell = function UserWebAccessCell({hooks, jsx, jsxs,
                                         : jsxs('div', {
                                             style: {display: 'grid', gap: '6px'},
                                             children: [
-                                              jsx('input', {value: deviceQuery, onChange: e => setDeviceQuery(e.target.value), placeholder: t('Filter name or IP...', 'Tìm tên hoặc IP...'), style: {margin: 0, padding: '6px 9px', fontSize: '12px'}}),
+                                              jsx('input', {value: deviceQuery, onChange: (e: ChangeEventLike) => setDeviceQuery(e.target.value), placeholder: t('Filter name or IP...', 'Tìm tên hoặc IP...'), style: {margin: 0, padding: '6px 9px', fontSize: '12px'}}),
                                               jsx('div', {
                                                 className: 'tnac-rbac-list',
                                                 children: filteredDevices.length

@@ -98,6 +98,7 @@ def build_admin_api(
     from .admin_dashboard import AdminDashboard
     from .admin_logs import AdminLogs
     from .alert_storage import AlertStorage
+    from .compliance_report import ComplianceReportService
     from .web_admin_rbac import WebAdminRbac
 
     devices = None
@@ -133,6 +134,7 @@ def build_admin_api(
         device_operator=permissions.device_operator,
         web_audit=audit.append,
         alerts=AlertStorage(),
+        compliance_reports=ComplianceReportService(pool, tenant),
         web_rbac=WebAdminRbac(pool, tenant),
         config_backups=config_backups,
     )

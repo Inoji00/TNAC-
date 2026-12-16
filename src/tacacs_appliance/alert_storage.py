@@ -22,6 +22,7 @@ EVENTS = (
     "locked_accounts",
     "authentication_failures",
 ) + ACTIVITY_EVENTS
+COMPLIANCE_SCHEDULES = ("off", "weekly", "monthly")
 DEFAULTS = dict(
     enabled=False,
     name="TNAC+",
@@ -112,6 +113,7 @@ class AlertStorage:
             state = self.read_file("state.json", {})
             result = {key: config.get(key, value) for key, value in DEFAULTS.items()}
             result.update(
+                compliance_schedule=config.get("compliance_schedule", "off"),
                 webhook_configured=bool(config.get("webhook_url")),
                 last_checked=state.get("last_checked"),
                 last_activity_check=state.get("last_activity_check"),
@@ -126,11 +128,14 @@ class AlertStorage:
 
     def save(self, values):
         if not isinstance(values, dict) or set(values) - (
-            set(DEFAULTS) | {"webhook_url"}
+            set(DEFAULTS) | {"webhook_url", "compliance_schedule"}
         ):
             raise ValueError("invalid alert fields")
         if set(DEFAULTS) - set(values) or type(values["enabled"]) is not bool:
             raise ValueError("complete alert settings required")
+        schedule = values.get("compliance_schedule")
+        if schedule is not None and schedule not in COMPLIANCE_SCHEDULES:
+            raise ValueError("invalid compliance schedule")
         name = values["name"]
         if (
             not isinstance(name, str)
@@ -168,7 +173,16 @@ class AlertStorage:
             if values["enabled"] and not webhook:
                 raise ValueError("alert webhook required")
             updated = {key: values[key] for key in DEFAULTS}
-            updated.update(name=name.strip(), webhook_url=webhook, revision=uuid4().hex)
+            updated.update(
+                name=name.strip(),
+                webhook_url=webhook,
+                compliance_schedule=(
+                    schedule
+                    if schedule is not None
+                    else previous.get("compliance_schedule", "off")
+                ),
+                revision=uuid4().hex,
+            )
             self.write_file("settings.json", updated)
         return self.public()
 
@@ -180,5 +194,22 @@ class AlertStorage:
             if now - config.get("test_requested_at", 0) < 60:
                 raise ValueError("wait before requesting another test")
             config.update(test_id=uuid4().hex, test_requested_at=now)
+            self.write_file("settings.json", config)
+        return {"status": "queued"}
+
+    def request_compliance_report(self, text):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("invalid compliance report summary")
+        with self.locked():
+            config = self.read_file("settings.json", {})
+            validate_webhook(config.get("webhook_url", ""))
+            now = time.time()
+            if now - config.get("compliance_requested_at", 0) < 60:
+                raise ValueError("wait before sending another compliance report")
+            config.update(
+                compliance_id=uuid4().hex,
+                compliance_text=text.strip()[:2400],
+                compliance_requested_at=now,
+            )
             self.write_file("settings.json", config)
         return {"status": "queued"}

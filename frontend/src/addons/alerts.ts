@@ -1,16 +1,49 @@
-// @ts-nocheck — Modularized from legacy web-admins.js; strict typing in progress.
 import type { AlertsPanelProps } from "./types";
 export type { AlertsPanelProps };
 
+interface AlertSettings {
+  enabled: boolean;
+  name: string;
+  events: string[];
+  cpu_percent: number;
+  memory_percent: number;
+  disk_percent: number;
+  resource_seconds: number;
+  failure_threshold: number;
+  repeat_seconds: number;
+  webhook_configured?: boolean;
+  last_checked?: string | null;
+  last_activity_check?: string | null;
+  last_success?: string | null;
+  last_error?: string | null;
+  pending?: number;
+  compliance_schedule?: string;
+  last_compliance_sent?: string | null;
+}
+
+interface AlertDraft {
+  enabled: boolean;
+  name: string;
+  events: string[];
+  cpu_percent: number | string;
+  memory_percent: number | string;
+  disk_percent: number | string;
+  resource_seconds: number | string;
+  failure_threshold: number | string;
+  repeat_minutes: number | string;
+  compliance_schedule?: string;
+  [key: string]: unknown;
+}
+
 globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
   const {useEffect, useState} = hooks;
-  const [saved, setSaved] = useState(null);
-  const [draft, setDraft] = useState(null);
+  const [saved, setSaved] = useState<AlertSettings | null>(null);
+  const [draft, setDraft] = useState<AlertDraft | null>(null);
   const [webhook, setWebhook] = useState('');
   const [replaceHook, setReplaceHook] = useState(false);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [toast, setToast] = useState(null);
+  const [toast, setToast] = useState<{text: string; error: boolean} | null>(null);
   const [refreshedAt, setRefreshedAt] = useState('');
 
   const EVENT_GROUPS = [
@@ -43,7 +76,7 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
   ];
   const ALL_EVENT_IDS = EVENT_GROUPS.flatMap(g => g.items.map(i => i.id));
 
-  function relTime(iso) {
+  function relTime(iso: string | null | undefined): string {
     if (!iso) return t('Never');
     const ms = Date.now() - Date.parse(iso);
     if (!Number.isFinite(ms) || ms < 0) return iso;
@@ -71,7 +104,8 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
         disk_percent: d.disk_percent ?? 85,
         resource_seconds: d.resource_seconds ?? 300,
         failure_threshold: d.failure_threshold ?? 10,
-        repeat_minutes: Math.max(1, Math.round((d.repeat_seconds ?? 1800) / 60)),
+        repeat_minutes: Math.max(5, Math.round((d.repeat_seconds ?? 1800) / 60)),
+        compliance_schedule: d.compliance_schedule || 'off',
       });
       setWebhook('');
       setReplaceHook(!d.webhook_configured);
@@ -102,20 +136,24 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
       Number(saved.disk_percent) !== Number(draft.disk_percent) ||
       Number(saved.resource_seconds) !== Number(draft.resource_seconds) ||
       Number(saved.failure_threshold) !== Number(draft.failure_threshold) ||
-      Math.max(1, Math.round((saved.repeat_seconds ?? 1800) / 60)) !== Number(draft.repeat_minutes)
+      Math.max(5, Math.round((saved.repeat_seconds ?? 1800) / 60)) !== Number(draft.repeat_minutes) ||
+      (saved.compliance_schedule || 'off') !== (draft.compliance_schedule || 'off')
     );
   }
 
-  function validateErrors() {
+  function validateErrors(): Record<string, string> {
     if (!draft) return {};
-    const errs = {};
-    for (const [k, label] of [['cpu_percent', 'CPU'], ['memory_percent', 'Memory'], ['disk_percent', 'Docker storage']]) {
+    const errs: Record<string, string> = {};
+    for (const [k, label] of [['cpu_percent', 'CPU'], ['memory_percent', 'Memory'], ['disk_percent', 'Docker storage']] as const) {
       const v = Number(draft[k]);
       if (!Number.isInteger(v) || v < 1 || v > 100) errs[k] = `${label}: 1–100%`;
     }
-    if (!Number.isInteger(Number(draft.resource_seconds)) || Number(draft.resource_seconds) < 60) errs.resource_seconds = 'Min 60s';
-    if (!Number.isInteger(Number(draft.failure_threshold)) || Number(draft.failure_threshold) < 1) errs.failure_threshold = 'Min 1';
-    if (!Number.isInteger(Number(draft.repeat_minutes)) || Number(draft.repeat_minutes) < 1) errs.repeat_minutes = 'Min 1 min';
+    const resSec = Number(draft.resource_seconds);
+    const failTh = Number(draft.failure_threshold);
+    const repMin = Number(draft.repeat_minutes);
+    if (!Number.isInteger(resSec) || resSec < 60 || resSec > 3600) errs.resource_seconds = '60–3600s';
+    if (!Number.isInteger(failTh) || failTh < 1 || failTh > 1000) errs.failure_threshold = '1–1000';
+    if (!Number.isInteger(repMin) || repMin < 5 || repMin > 1440) errs.repeat_minutes = '5–1440 min';
     return errs;
   }
 
@@ -131,10 +169,11 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
       setToast({text: t('Check threshold values before saving.'), error: true});
       return;
     }
+    if (!draft) return;
     setBusy(true);
     try {
       const token = await csrf();
-      const body = {
+      const body: Record<string, unknown> = {
         enabled: !!draft.enabled,
         name: draft.name.trim() || 'TNAC+',
         events: draft.events,
@@ -144,6 +183,7 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
         resource_seconds: Number(draft.resource_seconds),
         failure_threshold: Number(draft.failure_threshold),
         repeat_seconds: Number(draft.repeat_minutes) * 60,
+        compliance_schedule: draft.compliance_schedule || 'off',
       };
       if (webhook.trim()) body.webhook_url = webhook.trim();
       const res = await fetch('/api/alerts', {
@@ -191,13 +231,14 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
       disk_percent: saved.disk_percent ?? 85,
       resource_seconds: saved.resource_seconds ?? 300,
       failure_threshold: saved.failure_threshold ?? 10,
-      repeat_minutes: Math.max(1, Math.round((saved.repeat_seconds ?? 1800) / 60)),
+      repeat_minutes: Math.max(5, Math.round((saved.repeat_seconds ?? 1800) / 60)),
+      compliance_schedule: saved.compliance_schedule || 'off',
     });
     setWebhook('');
     setReplaceHook(!saved.webhook_configured);
   }
 
-  function renderSwitch(checked, onToggle, label, disabled) {
+  function renderSwitch(checked: boolean, onToggle: () => void, label: string, disabled?: boolean) {
     return jsx('button', {
       type: 'button',
       role: 'switch',
@@ -382,7 +423,7 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
                           jsx('input', {
                             id: 'tnac-alert-name',
                             value: draft.name,
-                            onChange: e => setDraft({...draft, name: e.target.value}),
+                            onChange: (e: {target: {value: string}}) => setDraft({...draft, name: e.target.value}),
                             placeholder: 'TNAC+',
                           }),
                         ],
@@ -407,7 +448,7 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
                                     id: 'tnac-alert-hook',
                                     type: 'password',
                                     value: webhook,
-                                    onChange: e => setWebhook(e.target.value),
+                                    onChange: (e: {target: {value: string}}) => setWebhook(e.target.value),
                                     placeholder: 'https://hooks.slack.com/services/...',
                                     style: {flex: 1, fontFamily: 'ui-monospace,monospace'},
                                     autoComplete: 'off',
@@ -455,6 +496,7 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
                     const ids = group.items.map(i => i.id);
                     const allOn = ids.every(id => draft.events.includes(id));
                     function toggleGroup() {
+                      if (!draft) return;
                       const next = allOn
                         ? draft.events.filter(id => !ids.includes(id))
                         : Array.from(new Set([...draft.events, ...ids]));
@@ -526,14 +568,14 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
                   jsxs('div', {
                     className: 'tnac-thresh-grid',
                     children: [
-                      ...[
+                      ...([
                         ['cpu_percent', t('CPU limit'), '%', 1, 100, t('Alert when CPU stays above this.')],
                         ['memory_percent', t('Memory limit'), '%', 1, 100, t('Alert when RAM stays above this.')],
                         ['disk_percent', t('Docker storage'), '%', 1, 100, t('Alert when disk usage exceeds this.')],
                         ['resource_seconds', t('Duration'), 's', 60, 3600, t('Sustained seconds before alerting.')],
                         ['failure_threshold', t('Failed auths (5m)'), 'cnt', 1, 1000, t('Failures in 5 minutes to trigger burst.')],
-                        ['repeat_minutes', t('Reminder interval'), t('min'), 1, 1440, `${Number(draft.repeat_minutes || 30) * 60}s ${t('between repeats.')}`],
-                      ].map(([key, label, unit, min, max, helper]) => jsxs('div', {
+                        ['repeat_minutes', t('Reminder interval'), t('min'), 5, 1440, `${Number(draft.repeat_minutes || 30) * 60}s ${t('between repeats.')}`],
+                      ] as [string, string, string, number, number, string][]).map(([key, label, unit, min, max, helper]) => jsxs('div', {
                         className: 'tnac-alerts-field',
                         children: [
                           jsx('label', {htmlFor: `tnac-${key}`, children: label}),
@@ -546,7 +588,7 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
                                 min,
                                 max,
                                 value: draft[key],
-                                onChange: e => setDraft({...draft, [key]: e.target.value === '' ? '' : Number(e.target.value)}),
+                                onChange: (e: {target: {value: string}}) => setDraft({...draft, [key]: e.target.value === '' ? '' : Number(e.target.value)}),
                               }),
                               jsx('span', {className: 'tnac-suffix-unit', children: unit}),
                             ],
@@ -556,6 +598,27 @@ globalThis.TnacAlertsPanel = function TnacAlertsPanel({hooks, jsx, jsxs, t}) {
                             : jsx('p', {className: 'tnac-alerts-helper', children: helper}),
                         ],
                       }, key)),
+                    ],
+                  }),
+                  jsxs('div', {
+                    className: 'tnac-alerts-field',
+                    style: {marginTop: '12px'},
+                    children: [
+                      jsx('label', {htmlFor: 'tnac-compliance-schedule', children: t('Scheduled compliance digest')}),
+                      jsx('select', {
+                        id: 'tnac-compliance-schedule',
+                        value: draft.compliance_schedule || 'off',
+                        onChange: (e: {target: {value: string}}) => setDraft({...draft, compliance_schedule: e.target.value}),
+                        children: [
+                          jsx('option', {value: 'off', children: t('Off (manual export / send only)')}, 'off'),
+                          jsx('option', {value: 'weekly', children: t('Weekly (Mondays 08:00 UTC+7)')}, 'weekly'),
+                          jsx('option', {value: 'monthly', children: t('Monthly (1st of month 08:00 UTC+7)')}, 'monthly'),
+                        ],
+                      }),
+                      jsx('p', {
+                        className: 'tnac-alerts-helper',
+                        children: t('Automatically send a weekly or monthly compliance summary to this webhook.'),
+                      }),
                     ],
                   }),
                 ],

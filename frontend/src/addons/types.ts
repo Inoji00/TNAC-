@@ -112,6 +112,15 @@ export interface ConfigBackupsProps extends AddonBaseProps {
   t: (key: string) => string;
   formatTime?: (iso: string) => string;
   canManage?: boolean;
+  canManageSettings?: boolean;
+}
+
+export interface WebAccessProfile {
+  role_preset?: string;
+  features?: string[];
+  scope_mode?: string;
+  device_group_ids?: string[];
+  device_addresses?: string[];
 }
 
 export interface AlertsPanelProps extends AddonBaseProps {
@@ -119,17 +128,14 @@ export interface AlertsPanelProps extends AddonBaseProps {
 }
 
 export interface OverviewDashboardProps extends AddonBaseProps {
-  data: Record<string, unknown> | null;
-  health?: Record<string, unknown> | null;
-  sysInfo?: Record<string, unknown> | null;
-  windowRange?: string;
-  onWindowChange?: (win: string) => void;
-  loading?: boolean;
+  data: Record<string, any> | null;
+  deployment?: Record<string, any> | null;
+  error?: boolean;
+  busy?: boolean;
+  language?: string;
   t: (key: string) => string;
   formatTime?: (iso: string) => string;
   navigate: (target: string) => void;
-  refresh?: () => void;
-  refreshing?: boolean;
 }
 
 export interface WebAdminsProps extends AddonBaseProps {
@@ -137,8 +143,31 @@ export interface WebAdminsProps extends AddonBaseProps {
 }
 
 export interface UserWebAccessProps extends AddonBaseProps {
-  user: Record<string, unknown>;
+  user: Record<string, any>;
   self?: boolean;
   vietnamese?: boolean;
   onSaved?: () => void;
+}
+
+declare global {
+  var TnacInfoTip: unknown;
+  var TnacDocumentationPanel: unknown;
+  var TnacComplianceReportPanel: unknown;
+  var TnacConfigBackupsPanel: ((props: ConfigBackupsProps) => unknown) | undefined;
+  var TnacAlertsPanel: ((props: AlertsPanelProps) => unknown) | undefined;
+  var TnacOverviewDashboard: ((props: OverviewDashboardProps) => unknown) | undefined;
+  var TnacWebAdmins: ((props: WebAdminsProps) => unknown) | undefined;
+  var TnacUserWebAccessCell: ((props: UserWebAccessProps) => unknown) | undefined;
+  var __tnacWebAccess: { features?: string[]; scope_mode?: string } | null | undefined;
+  interface Window {
+    TnacInfoTip?: unknown;
+    TnacDocumentationPanel?: unknown;
+    TnacComplianceReportPanel?: unknown;
+    TnacConfigBackupsPanel?: (props: ConfigBackupsProps) => unknown;
+    TnacAlertsPanel?: (props: AlertsPanelProps) => unknown;
+    TnacOverviewDashboard?: (props: OverviewDashboardProps) => unknown;
+    TnacWebAdmins?: (props: WebAdminsProps) => unknown;
+    TnacUserWebAccessCell?: (props: UserWebAccessProps) => unknown;
+    __tnacWebAccess?: { features?: string[]; scope_mode?: string } | null;
+  }
 }

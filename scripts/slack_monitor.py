@@ -1,6 +1,6 @@
 """Bounded Slack delivery from the Ubuntu host, independent of application health."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import math
@@ -99,6 +99,23 @@ def safe_name(value):
     )[:100]
 
 
+def due_compliance_period(schedule, now):
+    """Return (period_key, window) when a scheduled compliance digest is due (UTC+07:00 08:00+)."""
+    if schedule not in ("weekly", "monthly"):
+        return None, None
+    local = datetime.fromtimestamp(now, timezone(timedelta(hours=7)))
+    if local.hour < 8:
+        return None, None
+    if schedule == "weekly":
+        iso_year, iso_week, iso_day = local.isocalendar()
+        if iso_day != 1:
+            return None, None
+        return f"weekly:{iso_year}-W{iso_week:02d}", "7d"
+    if local.day != 1:
+        return None, None
+    return f"monthly:{local.year}-{local.month:02d}", "30d"
+
+
 def evaluate(config, state, snapshot, facts, now, *, activity_only=False):
     """Update durable conditions without counting SSH sessions or exposing credentials."""
     pending = state.setdefault("pending", [])
@@ -131,8 +148,27 @@ def evaluate(config, state, snapshot, facts, now, *, activity_only=False):
             "• Webhook Test · Requested by an administrator",
         ):
             state["test_id"] = config["test_id"]
+    if (
+        config.get("compliance_id")
+        and state.get("compliance_id") != config["compliance_id"]
+        and isinstance(config.get("compliance_text"), str)
+        and config["compliance_text"].strip()
+    ):
+        if enqueue(
+            "compliance:" + config["compliance_id"],
+            config["compliance_text"].strip()[:2400],
+        ):
+            state["compliance_id"] = config["compliance_id"]
     if not config.get("enabled"):
         return
+    if not activity_only and facts is not None and facts.get("compliance_summary"):
+        period, _ = due_compliance_period(config.get("compliance_schedule"), now)
+        if period and state.get("last_compliance_period") != period:
+            if enqueue(
+                "compliance-sched:" + period,
+                str(facts["compliance_summary"])[:2400],
+            ):
+                state["last_compliance_period"] = period
 
     if (
         facts is not None
@@ -372,7 +408,9 @@ def process(
         storage.write_file("state.json", state)
 
 
-def collect_facts(project, events, after):
+def collect_facts(
+    project, events, after, *, compliance_window=None, compliance_name="TNAC+"
+):
     try:
         identifier = subprocess.run(
             [
@@ -393,6 +431,10 @@ def collect_facts(project, events, after):
         ).stdout.strip()
         if not re.fullmatch("[0-9a-f]{12,64}", identifier):
             return None
+        control_payload = {"events": events, "after": after}
+        if compliance_window is not None:
+            control_payload["compliance_window"] = compliance_window
+            control_payload["compliance_name"] = compliance_name
         result = subprocess.run(
             [
                 "docker",
@@ -403,7 +445,7 @@ def collect_facts(project, events, after):
                 "-m",
                 "tacacs_appliance.slack_alert_facts",
             ],
-            input=json.dumps({"events": events, "after": after}),
+            input=json.dumps(control_payload),
             check=True,
             capture_output=True,
             text=True,
@@ -441,12 +483,28 @@ def check_alerts(project, snapshot, directory, *, activity_only=False):
         for event in config.get("events", [])
         if (event in FAST_EVENTS) == activity_only
     ]
+    compliance_window = None
+    if not activity_only and config.get("enabled"):
+        period, win = due_compliance_period(
+            config.get("compliance_schedule"), time.time()
+        )
+        if period and state.get("last_compliance_period") != period:
+            compliance_window = win
     facts = (
-        collect_facts(project, events, cursor)
+        collect_facts(
+            project,
+            events,
+            cursor,
+            compliance_window=compliance_window,
+            compliance_name=config.get("name", "TNAC+"),
+        )
         if not snapshot.get("snapshot_error")
         and config.get("enabled")
-        and set(events)
-        & ({"locked_accounts", "authentication_failures"} | set(ACTIVITY_EVENTS))
+        and (
+            compliance_window is not None
+            or set(events)
+            & ({"locked_accounts", "authentication_failures"} | set(ACTIVITY_EVENTS))
+        )
         else None
     )
     if facts is not None:

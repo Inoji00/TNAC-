@@ -202,8 +202,18 @@ class AdminLogs:
     def __init__(self, pool, tenant):
         self.pool, self.tenant = pool, UUID(tenant)
 
-    def read(self, principal, *, report=False, allowed_addresses=None, **filters):
+    def read(
+        self,
+        principal,
+        *,
+        report=False,
+        allowed_addresses=None,
+        aaa_only=False,
+        **filters,
+    ):
         where, values, start, end, before, limit = log_filters(**filters)
+        if aaa_only:
+            where += " AND a.source='tacacs'"
         values = [self.tenant, *values]
         if report and before is not None:
             raise ValueError("report cursor not supported")

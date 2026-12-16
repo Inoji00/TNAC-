@@ -259,7 +259,7 @@ class AdminIdentities:
             )
         return {"status": "committed"}
 
-    def list_users(self, actor, after=None):
+    def list_users(self, actor, after=None, *, allowed_addresses=None):
         cursor = UUID(after) if after else None
         with self.pool.connection() as connection:
             with connection.transaction():
@@ -278,13 +278,26 @@ class AdminIdentities:
                     "ORDER BY u.id LIMIT 101",
                     (self.tenant, cursor, cursor),
                 ).fetchall()
-                devices = connection.execute(
-                    "SELECT d.name,host(d.address),d.enabled,d.access_mappings,g.access_mappings "
-                    "FROM network_devices d "
-                    "LEFT JOIN device_access_groups g ON g.tenant_id=d.tenant_id AND g.id=d.access_group_id "
-                    "WHERE d.tenant_id=%s AND NOT d.deleted ORDER BY d.address",
-                    (self.tenant,),
-                ).fetchall()
+                if allowed_addresses is not None:
+                    addr_list = sorted(allowed_addresses)
+                    if addr_list:
+                        devices = connection.execute(
+                            "SELECT d.name,host(d.address),d.enabled,d.access_mappings,g.access_mappings "
+                            "FROM network_devices d "
+                            "LEFT JOIN device_access_groups g ON g.tenant_id=d.tenant_id AND g.id=d.access_group_id "
+                            "WHERE d.tenant_id=%s AND NOT d.deleted AND host(d.address) = ANY(%s::text[]) ORDER BY d.address",
+                            (self.tenant, addr_list),
+                        ).fetchall()
+                    else:
+                        devices = []
+                else:
+                    devices = connection.execute(
+                        "SELECT d.name,host(d.address),d.enabled,d.access_mappings,g.access_mappings "
+                        "FROM network_devices d "
+                        "LEFT JOIN device_access_groups g ON g.tenant_id=d.tenant_id AND g.id=d.access_group_id "
+                        "WHERE d.tenant_id=%s AND NOT d.deleted ORDER BY d.address",
+                        (self.tenant,),
+                    ).fetchall()
                 policy = connection.execute(
                     "SELECT id,revision FROM policy_versions WHERE tenant_id=%s AND state='active'",
                     (self.tenant,),

@@ -1,6 +1,18 @@
-// @ts-nocheck — Modularized from legacy web-admins.js; strict typing in progress.
-import type { ConfigBackupsProps } from "./types";
+import type {
+  ConfigBackupsProps,
+  ConfigBackupSettings,
+  DeviceBackupRow,
+  SnapshotRow,
+  DiffResponse,
+} from "./types";
 export type { ConfigBackupsProps };
+
+interface BackupDraft extends ConfigBackupSettings {
+  ssh_password: string;
+  enable_password: string;
+}
+
+let cbToastTimer: number | undefined;
 
 window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
   hooks,
@@ -13,10 +25,11 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
   canManageSettings,
 }) {
   const allowSettings = canManageSettings !== undefined ? canManageSettings : canManage;
-  const {useState, useEffect, useCallback} = hooks;
+  const {useState, useEffect} = hooks;
+  const useCallback = hooks.useCallback!;
 
-  const [devices, setDevices] = useState([]);
-  const [settings, setSettings] = useState(null);
+  const [devices, setDevices] = useState<DeviceBackupRow[]>([]);
+  const [settings, setSettings] = useState<ConfigBackupSettings | null>(null);
   const [busy, setBusy] = useState(true);
   const [runningIp, setRunningIp] = useState('');
   const [err, setErr] = useState('');
@@ -26,26 +39,26 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
 
   // Settings modal
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [draft, setDraft] = useState(null);
+  const [draft, setDraft] = useState<BackupDraft | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Version history & Diff modal/panel
-  const [activeDev, setActiveDev] = useState(null);
-  const [snapshots, setSnapshots] = useState([]);
+  const [activeDev, setActiveDev] = useState<DeviceBackupRow | null>(null);
+  const [snapshots, setSnapshots] = useState<SnapshotRow[]>([]);
   const [fromId, setFromId] = useState('');
   const [toId, setToId] = useState('');
-  const [diffData, setDiffData] = useState(null);
+  const [diffData, setDiffData] = useState<DiffResponse | null>(null);
   const [diffBusy, setDiffBusy] = useState(false);
   const [viewMode, setViewMode] = useState('diff'); // 'diff' | 'full'
 
-  const showToast = useCallback(msg => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
-    window.clearTimeout(window.__tnacCbToast);
-    window.__tnacCbToast = window.setTimeout(() => setToast(''), 2600);
+    window.clearTimeout(cbToastTimer);
+    cbToastTimer = window.setTimeout(() => setToast(''), 2600);
   }, []);
 
-  const apiCall = useCallback(async (path, payload) => {
-    const opts = {credentials: 'same-origin', cache: 'no-store'};
+  const apiCall = useCallback(async (path: string, payload?: unknown): Promise<any> => {
+    const opts: RequestInit = {credentials: 'same-origin', cache: 'no-store'};
     if (payload !== undefined) {
       const sRes = await fetch('/api/session', opts);
       if (!sRes.ok) throw new Error('Session expired');
@@ -67,8 +80,8 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
       const data = await apiCall('/api/config-backups/devices');
       setDevices(data.devices || []);
       setSettings(data.settings || null);
-    } catch (e) {
-      setErr(e.message || 'Unable to load configuration backups.');
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : 'Unable to load configuration backups.');
     } finally {
       setBusy(false);
     }
@@ -76,7 +89,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
-  const loadDiff = useCallback(async (ip, fId, tId) => {
+  const loadDiff = useCallback(async (ip: string, fId?: string, tId?: string) => {
     setDiffBusy(true);
     try {
       const qs = new URLSearchParams({device: ip});
@@ -84,35 +97,35 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
       if (tId) qs.set('to', tId);
       const data = await apiCall(`/api/config-backups/diff?${qs.toString()}`);
       setDiffData(data);
-    } catch (e) {
+    } catch (e: unknown) {
       setDiffData(null);
-      showToast(e.message || 'No snapshot available yet');
+      showToast(e instanceof Error ? e.message : 'No snapshot available yet');
     } finally {
       setDiffBusy(false);
     }
   }, [apiCall, showToast]);
 
-  const openHistory = async dev => {
+  const openHistory = async (dev: DeviceBackupRow) => {
     setActiveDev(dev);
     setDiffData(null);
     setSnapshots([]);
     setViewMode('diff');
     try {
       const res = await apiCall(`/api/config-backups/snapshots?device=${encodeURIComponent(dev.address)}&limit=50`);
-      const list = res.snapshots || [];
+      const list: SnapshotRow[] = res.snapshots || [];
       setSnapshots(list);
-      const okSnaps = list.filter(s => s.status === 'ok');
+      const okSnaps = list.filter((s: SnapshotRow) => s.status === 'ok');
       const latest = okSnaps[0]?.id || '';
       const prev = okSnaps[1]?.id || '';
       setToId(latest);
       setFromId(prev);
       if (latest) await loadDiff(dev.address, prev, latest);
-    } catch (e) {
-      showToast(e.message || 'Failed to load snapshots');
+    } catch (e: unknown) {
+      showToast(e instanceof Error ? e.message : 'Failed to load snapshots');
     }
   };
 
-  const runBackup = async ip => {
+  const runBackup = async (ip: string) => {
     setRunningIp(ip || 'all');
     setErr('');
     try {
@@ -131,15 +144,15 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
       } else if (res.status === 'already_running') {
         showToast(t('Backup All is already running in background'));
       } else {
-        const okCnt = (res.results || []).filter(r => r.status !== 'error').length;
+        const okCnt = (res.results || []).filter((r: {status?: string}) => r.status !== 'error').length;
         showToast(`Backup completed: ${okCnt}/${res.count} devices`);
       }
       await loadAll();
       if (activeDev && (!ip || activeDev.address === ip)) {
         await openHistory(activeDev);
       }
-    } catch (e) {
-      setErr(e.message || 'Backup failed');
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : 'Backup failed');
     } finally {
       setRunningIp('');
     }
@@ -162,18 +175,18 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
     setSettingsOpen(true);
   };
 
-  const resetHostKey = async address => {
+  const resetHostKey = async (address: string) => {
     setErr('');
     try {
       await apiCall('/api/config-backups/hostkey', {device: address, action: 'reset'});
       showToast(t('SSH host key reset — next backup will pin the new key'));
       await loadAll();
-    } catch (ex) {
-      setErr(ex.message || t('Unable to reset SSH host key'));
+    } catch (ex: unknown) {
+      setErr(ex instanceof Error ? ex.message : t('Unable to reset SSH host key'));
     }
   };
 
-  const saveSettings = async e => {
+  const saveSettings = async (e: {preventDefault: () => void}) => {
     e.preventDefault();
     setSavingSettings(true);
     setErr('');
@@ -182,8 +195,8 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
       setSettings(saved);
       setSettingsOpen(false);
       showToast(t('Backup settings saved'));
-    } catch (ex) {
-      setErr(ex.message || t('Unable to save settings'));
+    } catch (ex: unknown) {
+      setErr(ex instanceof Error ? ex.message : t('Unable to save settings'));
     } finally {
       setSavingSettings(false);
     }
@@ -205,7 +218,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
     navigator.clipboard?.writeText(diffData.config_text).then(() => showToast(t('Config copied'))).catch(() => {});
   };
 
-  const triggerLabel = src => (
+  const triggerLabel = (src: string) => (
     src === 'accounting_change' ? t('Auto (write mem)') : src === 'scheduled' ? t('Scheduled') : src === 'manual' ? t('Manual') : '—'
   );
 
@@ -286,7 +299,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                   type: 'button',
                   className: `secondary tnac-kpi-chip${filter === k ? ' is-active' : ''}`,
                   'aria-pressed': filter === k ? 'true' : 'false',
-                  onClick: () => setFilter(k),
+                  onClick: () => setFilter(String(k)),
                   children: [
                     jsx('span', {className: `tnac-kpi-dot dot-${dot}`}),
                     jsx('span', {className: 'tnac-kpi-lbl', children: lbl}),
@@ -301,7 +314,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                   className: 'tnac-quick-search',
                   placeholder: t('Filter switch, IP, user…'),
                   value: search,
-                  onChange: e => setSearch(e.target.value),
+                  onChange: (e: {target: {value: string}}) => setSearch(e.target.value),
                 }),
               }),
             ],
@@ -463,7 +476,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                           jsx('span', {children: t('Compare From')}),
                           jsxs('select', {
                             value: fromId,
-                            onChange: e => { setFromId(e.target.value); loadDiff(activeDev.address, e.target.value, toId); },
+                            onChange: (e: {target: {value: string}}) => { setFromId(e.target.value); loadDiff(activeDev.address, e.target.value, toId); },
                             children: [
                               jsx('option', {value: '', children: t('(Initial / Empty)')}),
                               okSnaps.map(s => jsx('option', {
@@ -479,7 +492,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                           jsx('span', {children: t('To Version')}),
                           jsx('select', {
                             value: toId,
-                            onChange: e => { setToId(e.target.value); loadDiff(activeDev.address, fromId, e.target.value); },
+                            onChange: (e: {target: {value: string}}) => { setToId(e.target.value); loadDiff(activeDev.address, fromId, e.target.value); },
                             children: okSnaps.map(s => jsx('option', {
                               value: s.id,
                               children: `${formatTime ? formatTime(s.captured_at) : s.captured_at} · ${s.triggered_by || 'system'} (+${s.lines_added}/-${s.lines_removed})`,
@@ -539,7 +552,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
       // Backup Settings Modal
       settingsOpen && draft && jsx('div', {
         className: 'tnac-confirm-backdrop',
-        onClick: e => { if (e.target === e.currentTarget && !savingSettings) setSettingsOpen(false); },
+        onClick: (e: {target: unknown; currentTarget: unknown}) => { if (e.target === e.currentTarget && !savingSettings) setSettingsOpen(false); },
         children: jsxs('form', {
           className: 'tnac-rbac-modal tnac-cb-modal',
           role: 'dialog',
@@ -559,14 +572,14 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                 jsxs('label', {
                   className: 'tnac-cb-check',
                   children: [
-                    jsx('input', {type: 'checkbox', checked: draft.enabled, onChange: e => setDraft({...draft, enabled: e.target.checked})}),
+                    jsx('input', {type: 'checkbox', checked: draft.enabled, onChange: (e: {target: {checked: boolean}}) => setDraft({...draft, enabled: e.target.checked})}),
                     jsx('span', {children: t('Enable automated switch config backups')}),
                   ],
                 }),
                 jsxs('label', {
                   className: 'tnac-cb-check',
                   children: [
-                    jsx('input', {type: 'checkbox', checked: draft.auto_on_change, onChange: e => setDraft({...draft, auto_on_change: e.target.checked})}),
+                    jsx('input', {type: 'checkbox', checked: draft.auto_on_change, onChange: (e: {target: {checked: boolean}}) => setDraft({...draft, auto_on_change: e.target.checked})}),
                     jsx('span', {children: t('Auto-backup when TACACS+ Accounting detects write memory / configure terminal')}),
                     jsx(globalThis.TnacInfoTip, {
                       hooks, jsx, jsxs,
@@ -577,7 +590,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                 jsxs('label', {
                   className: 'tnac-cb-check',
                   children: [
-                    jsx('input', {type: 'checkbox', checked: draft.redact_secrets, onChange: e => setDraft({...draft, redact_secrets: e.target.checked})}),
+                    jsx('input', {type: 'checkbox', checked: draft.redact_secrets, onChange: (e: {target: {checked: boolean}}) => setDraft({...draft, redact_secrets: e.target.checked})}),
                     jsx('span', {children: t('Redact passwords, TACACS keys & SNMP communities before saving')}),
                     jsx(globalThis.TnacInfoTip, {
                       hooks, jsx, jsxs,
@@ -588,7 +601,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                 jsxs('label', {
                   className: 'tnac-cb-check',
                   children: [
-                    jsx('input', {type: 'checkbox', checked: Boolean(draft.allow_legacy_ssh), onChange: e => setDraft({...draft, allow_legacy_ssh: e.target.checked})}),
+                    jsx('input', {type: 'checkbox', checked: Boolean(draft.allow_legacy_ssh), onChange: (e: {target: {checked: boolean}}) => setDraft({...draft, allow_legacy_ssh: e.target.checked})}),
                     jsx('span', {children: t('Allow legacy SSH algorithms (DH group1 / AES-CBC, older switches only)')}),
                     jsx(globalThis.TnacInfoTip, {
                       hooks, jsx, jsxs,
@@ -602,13 +615,13 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                     jsxs('label', {
                       children: [
                         t('SSH Backup Username'),
-                        jsx('input', {type: 'text', value: draft.ssh_username, placeholder: 'tnac-backup', onChange: e => setDraft({...draft, ssh_username: e.target.value})}),
+                        jsx('input', {type: 'text', value: draft.ssh_username, placeholder: 'tnac-backup', onChange: (e: {target: {value: string}}) => setDraft({...draft, ssh_username: e.target.value})}),
                       ],
                     }),
                     jsxs('label', {
                       children: [
                         t('SSH Port'),
-                        jsx('input', {type: 'number', min: 1, max: 65535, value: draft.ssh_port, onChange: e => setDraft({...draft, ssh_port: Number(e.target.value)})}),
+                        jsx('input', {type: 'number', min: 1, max: 65535, value: draft.ssh_port, onChange: (e: {target: {value: string}}) => setDraft({...draft, ssh_port: Number(e.target.value)})}),
                       ],
                     }),
                   ],
@@ -619,13 +632,13 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                     jsxs('label', {
                       children: [
                         settings?.has_ssh_password ? t('SSH Password (Saved — leave blank to keep)') : t('SSH Password'),
-                        jsx('input', {type: 'password', value: draft.ssh_password, placeholder: '••••••••', onChange: e => setDraft({...draft, ssh_password: e.target.value})}),
+                        jsx('input', {type: 'password', value: draft.ssh_password, placeholder: '••••••••', onChange: (e: {target: {value: string}}) => setDraft({...draft, ssh_password: e.target.value})}),
                       ],
                     }),
                     jsxs('label', {
                       children: [
                         t('Enable Password (optional)'),
-                        jsx('input', {type: 'password', value: draft.enable_password, placeholder: '••••••••', onChange: e => setDraft({...draft, enable_password: e.target.value})}),
+                        jsx('input', {type: 'password', value: draft.enable_password, placeholder: '••••••••', onChange: (e: {target: {value: string}}) => setDraft({...draft, enable_password: e.target.value})}),
                       ],
                     }),
                   ],
@@ -638,7 +651,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                         t('Vendor Profile'),
                         jsxs('select', {
                           value: draft.vendor_profile,
-                          onChange: e => setDraft({...draft, vendor_profile: e.target.value}),
+                          onChange: (e: {target: {value: string}}) => setDraft({...draft, vendor_profile: e.target.value}),
                           children: [
                             jsx('option', {value: 'cisco_ios', children: 'Cisco IOS / IOS-XE'}),
                             jsx('option', {value: 'fortigate', children: 'FortiGate (FortiOS)'}),
@@ -660,7 +673,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                             }),
                           ],
                         }),
-                        jsx('input', {type: 'text', value: draft.schedule_cron, placeholder: '0 2 * * *', onChange: e => setDraft({...draft, schedule_cron: e.target.value})}),
+                        jsx('input', {type: 'text', value: draft.schedule_cron, placeholder: '0 2 * * *', onChange: (e: {target: {value: string}}) => setDraft({...draft, schedule_cron: e.target.value})}),
                       ],
                     }),
                   ],
@@ -677,7 +690,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                         }),
                       ],
                     }),
-                    jsx('input', {type: 'number', min: 1, max: 365, value: draft.retention_count, onChange: e => setDraft({...draft, retention_count: Number(e.target.value)})}),
+                    jsx('input', {type: 'number', min: 1, max: 365, value: draft.retention_count, onChange: (e: {target: {value: string}}) => setDraft({...draft, retention_count: Number(e.target.value)})}),
                   ],
                 }),
               ],

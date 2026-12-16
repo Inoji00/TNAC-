@@ -32,6 +32,7 @@ type AddonGlobals = {
   TnacConfigBackupsPanel?: React.ComponentType<Record<string, unknown>>;
   TnacDeviceSyslog?: React.ComponentType<Record<string, unknown>>;
   TnacDocumentationPanel?: React.ComponentType<Record<string, unknown>>;
+  TnacComplianceReportPanel?: React.ComponentType<Record<string, unknown>>;
 };
 
 function MenuIcon({page}: {page: Area}) {
@@ -424,6 +425,16 @@ export function Workspace({
               </>
             )}
           </div>
+        )}
+        {page === 'reports' && addons.TnacComplianceReportPanel && (
+          <addons.TnacComplianceReportPanel
+            hooks={React}
+            jsx={jsx}
+            jsxs={jsxs}
+            t={t}
+            formatTime={vietnamTime}
+            canSend={waHas('system.manage') && webAccess?.scope_mode !== 'scoped'}
+          />
         )}
         {selected.area === 'monitor' && page !== 'accounting' && loadLogs && (
           <Logging

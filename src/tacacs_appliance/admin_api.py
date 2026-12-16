@@ -90,6 +90,7 @@ class AdminApi:
         lan_domain=None,
         web_audit=None,
         alerts=None,
+        compliance_reports=None,
         web_rbac=None,
         config_backups=None,
     ):
@@ -137,6 +138,7 @@ class AdminApi:
         self._dashboard = dashboard
         self._logs = logs
         self._alerts = alerts
+        self._compliance_reports = compliance_reports
         self._identities = identities
         self._admin_write_limiter = SourceRateLimiter(5, 1 / 60, idle_seconds=600)
         self._device_write_limiter = SourceRateLimiter(5, 1 / 60, idle_seconds=600)
@@ -219,6 +221,30 @@ class AdminApi:
                 ],
             )
             return [encoded]
+
+        def respond_download(content_type, filename, payload_bytes):
+            start_response(
+                "200 OK",
+                [
+                    ("Content-Type", content_type),
+                    ("Content-Length", str(len(payload_bytes))),
+                    ("Content-Disposition", f'attachment; filename="{filename}"'),
+                    ("Cache-Control", "no-store"),
+                    ("X-Content-Type-Options", "nosniff"),
+                    ("X-Frame-Options", "DENY"),
+                    ("Referrer-Policy", "no-referrer"),
+                    (
+                        "Permissions-Policy",
+                        "camera=(), microphone=(), geolocation=(), payment=()",
+                    ),
+                    (
+                        "Content-Security-Policy",
+                        "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+                    ),
+                    ("Strict-Transport-Security", "max-age=31536000"),
+                ],
+            )
+            return [payload_bytes]
 
         # Do not trust forwarded headers to assert TLS or same-origin status.
         if environ.get("wsgi.url_scheme") != "https":
@@ -311,6 +337,13 @@ class AdminApi:
                 return self._handle_syslog_search(environ, method, user_id, respond)
             if path in ("/api/alerts", "/api/alerts/test") and self._alerts is not None:
                 return self._handle_alerts(environ, method, path, user_id, respond)
+            if (
+                path in ("/api/compliance-report", "/api/compliance-report/send")
+                and self._compliance_reports is not None
+            ):
+                return self._handle_compliance_report(
+                    environ, method, path, user_id, respond, respond_download
+                )
             if (
                 path == "/api/inventory"
                 and method == "GET"
@@ -749,6 +782,12 @@ class AdminApi:
             extra = (
                 {"allowed_addresses": allowed_ips} if allowed_ips is not None else {}
             )
+            if (
+                profile is not None
+                and values.get("kind") == "issues"
+                and not profile.has("logs.audit.view")
+            ):
+                extra["aaa_only"] = True
             return respond(
                 "200 OK",
                 self._logs.read(
@@ -759,6 +798,104 @@ class AdminApi:
             return respond("403 Forbidden", {"error": "permission denied"})
         except (ValueError, TypeError, KeyError, OverflowError):
             return respond("400 Bad Request", {"error": "invalid log query"})
+
+    def _handle_compliance_report(
+        self, environ, method, path, user_id, respond, respond_download
+    ):
+        from .compliance_report import (
+            VALID_WINDOWS,
+            format_webhook_summary,
+            render_csv,
+            render_html,
+        )
+
+        if path == "/api/compliance-report/send":
+            if method != "POST":
+                return respond(
+                    "405 Method Not Allowed", {"error": "method not allowed"}
+                )
+            allowed_web, _, _, allowed_ips = self._web_gate(user_id, "system.manage")
+            if (
+                not allowed_web
+                or allowed_ips is not None
+                or not self._permissions(user_id, "users.manage")
+                or not self._permissions(user_id, "audit.read")
+            ):
+                return respond("403 Forbidden", {"error": "permission denied"})
+            if self._alerts is None:
+                return respond(
+                    "503 Service Unavailable", {"error": "service unavailable"}
+                )
+            if environ.get("CONTENT_TYPE") != "application/json":
+                return respond("415 Unsupported Media Type", {"error": "JSON required"})
+            if not self._admin_write_limiter.allow(user_id):
+                return respond("429 Too Many Requests", {"error": "retry later"})
+            try:
+                body = _read_json(environ, 1024)
+                if not isinstance(body, dict) or set(body) - {"window"}:
+                    raise ValueError("invalid request")
+                window = body.get("window", "7d")
+                if window not in VALID_WINDOWS:
+                    raise ValueError("invalid request")
+                report = self._compliance_reports.generate(user_id, window=window)
+                install_name = self._alerts.public().get("name", "TNAC+")
+                summary_text = format_webhook_summary(
+                    report, installation_name=install_name
+                )
+                result = self._alerts.request_compliance_report(summary_text)
+                self._record_web_access(
+                    environ,
+                    "web.compliance_report.send",
+                    "success",
+                    actor=user_id,
+                )
+                return respond("200 OK", result)
+            except PermissionError:
+                return respond("403 Forbidden", {"error": "permission denied"})
+            except (ValueError, TypeError, KeyError, UnicodeError):
+                return respond("400 Bad Request", {"error": "invalid request"})
+
+        if method != "GET":
+            return respond("405 Method Not Allowed", {"error": "method not allowed"})
+        allowed_web, _, _, allowed_ips = self._web_gate(user_id, "logs.aaa.view")
+        if not allowed_web or not self._permissions(user_id, "audit.read"):
+            return respond("403 Forbidden", {"error": "permission denied"})
+        try:
+            query = environ.get("QUERY_STRING", "")
+            if len(query) > 256:
+                raise ValueError("invalid request")
+            fields = parse_qs(
+                query, keep_blank_values=False, strict_parsing=False, max_num_fields=4
+            )
+            if set(fields) - {"window", "format"} or any(
+                len(v) != 1 for v in fields.values()
+            ):
+                raise ValueError("invalid request")
+            window = (fields.get("window") or ["7d"])[0]
+            fmt = (fields.get("format") or ["json"])[0]
+            if window not in VALID_WINDOWS or fmt not in ("json", "csv", "html"):
+                raise ValueError("invalid request")
+            extra = (
+                {"allowed_addresses": allowed_ips} if allowed_ips is not None else {}
+            )
+            report = self._compliance_reports.generate(user_id, window=window, **extra)
+            if fmt == "csv":
+                return respond_download(
+                    "text/csv; charset=utf-8",
+                    f"tnac-compliance-{window}.csv",
+                    render_csv(report).encode("utf-8"),
+                )
+            if fmt == "html":
+                return respond_download(
+                    "text/html; charset=utf-8",
+                    f"tnac-compliance-{window}.html",
+                    render_html(report).encode("utf-8"),
+                )
+            return respond("200 OK", report)
+        except PermissionError:
+            return respond("403 Forbidden", {"error": "permission denied"})
+        except (ValueError, TypeError, KeyError):
+            return respond("400 Bad Request", {"error": "invalid request"})
 
     def _handle_accounting(self, environ, user_id, respond):
         allowed_web, _, _, allowed_ips = self._web_gate(user_id, "logs.aaa.view")
@@ -1046,6 +1183,12 @@ class AdminApi:
                 addr = payload.get("address") if isinstance(payload, dict) else None
                 if addr not in (allowed_ips or set()):
                     raise PermissionError("permission denied")
+                if isinstance(payload, dict) and "access_group_id" in payload:
+                    agid = payload.get("access_group_id")
+                    if agid is not None and str(agid) not in set(
+                        profile.device_group_ids
+                    ):
+                        raise PermissionError("permission denied")
             return respond(
                 "200 OK",
                 self._devices.save(user_id, payload, self._device_audit),
@@ -1059,7 +1202,7 @@ class AdminApi:
             )
 
     def _list_identities(self, environ, path, user_id, respond):
-        allowed_web, _, _, _ = self._web_gate(
+        allowed_web, _, _, allowed_ips = self._web_gate(
             user_id,
             "identity.view",
             "identity.manage",
@@ -1091,6 +1234,18 @@ class AdminApi:
                         user_id, fields.get("after", [None])[0]
                     ),
                 )
+            if allowed_ips is not None:
+                try:
+                    return respond(
+                        "200 OK",
+                        self._identities.list_users(
+                            user_id,
+                            fields.get("after", [None])[0],
+                            allowed_addresses=allowed_ips,
+                        ),
+                    )
+                except TypeError:
+                    pass
             return respond(
                 "200 OK",
                 self._identities.list_users(user_id, fields.get("after", [None])[0]),

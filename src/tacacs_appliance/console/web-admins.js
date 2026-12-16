@@ -466,6 +466,428 @@
     });
   }
 
+  // src/addons/compliance-report.ts
+  function TnacComplianceReportPanel({
+    hooks,
+    jsx,
+    jsxs,
+    t,
+    formatTime,
+    canSend = false
+  }) {
+    const { useState, useEffect } = hooks;
+    const [win, setWin] = useState("7d");
+    const [report, setReport] = useState(null);
+    const [loading, setLoading] = useState(false);
+    const [sending, setSending] = useState(false);
+    const [error, setError] = useState("");
+    const [toast, setToast] = useState(null);
+    async function loadReport(targetWin) {
+      setLoading(true);
+      setError("");
+      try {
+        const res = await fetch(
+          `/api/compliance-report?window=${encodeURIComponent(targetWin)}&format=json`,
+          { credentials: "same-origin", cache: "no-store" }
+        );
+        if (!res.ok) throw Error();
+        setReport(await res.json());
+      } catch {
+        setError(t("Unable to load compliance report."));
+      } finally {
+        setLoading(false);
+      }
+    }
+    useEffect(() => {
+      loadReport(win);
+    }, [win]);
+    useEffect(() => {
+      if (!toast) return;
+      const timer = setTimeout(() => setToast(null), 3e3);
+      return () => clearTimeout(timer);
+    }, [toast]);
+    async function sendToWebhook() {
+      setSending(true);
+      try {
+        const sess = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" });
+        if (!sess.ok) throw Error();
+        const { csrf_token } = await sess.json();
+        const res = await fetch("/api/compliance-report/send", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrf_token
+          },
+          body: JSON.stringify({ window: win })
+        });
+        if (!res.ok) throw Error();
+        setToast({ text: t("Compliance report queued for webhook delivery."), error: false });
+      } catch {
+        setToast({
+          text: t("Unable to queue compliance report. Check webhook settings or cooldown."),
+          error: true
+        });
+      } finally {
+        setSending(false);
+      }
+    }
+    const fmtTime = (iso) => formatTime ? formatTime(iso) : iso;
+    const summary = report?.summary;
+    const csvHref = `/api/compliance-report?window=${encodeURIComponent(win)}&format=csv`;
+    const htmlHref = `/api/compliance-report?window=${encodeURIComponent(win)}&format=html`;
+    return jsxs("section", {
+      className: "card",
+      style: { marginBottom: "18px" },
+      children: [
+        jsxs("div", {
+          style: {
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "12px",
+            flexWrap: "wrap",
+            marginBottom: "12px"
+          },
+          children: [
+            jsxs("div", {
+              style: { display: "inline-flex", alignItems: "center", gap: "8px" },
+              children: [
+                jsx("h2", { style: { margin: 0 }, children: t("Compliance Report") }),
+                jsx(globalThis.TnacInfoTip, {
+                  hooks,
+                  jsx,
+                  jsxs,
+                  text: t(
+                    "Summarizes failed logins, switch configuration changes, and locked accounts for weekly or monthly audits. Export CSV/HTML or send via Webhook."
+                  )
+                })
+              ]
+            }),
+            jsxs("div", {
+              style: { display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" },
+              children: [
+                jsxs("div", {
+                  className: "tnac-win-seg",
+                  role: "group",
+                  "aria-label": t("Compliance period"),
+                  children: [
+                    jsx("button", {
+                      type: "button",
+                      className: `tnac-win-btn${win === "7d" ? " is-active" : ""}`,
+                      "aria-pressed": win === "7d" ? "true" : "false",
+                      onClick: () => setWin("7d"),
+                      children: t("Weekly (7d)")
+                    }),
+                    jsx("button", {
+                      type: "button",
+                      className: `tnac-win-btn${win === "30d" ? " is-active" : ""}`,
+                      "aria-pressed": win === "30d" ? "true" : "false",
+                      onClick: () => setWin("30d"),
+                      children: t("Monthly (30d)")
+                    })
+                  ]
+                }),
+                jsx("a", {
+                  className: "button-link secondary",
+                  href: csvHref,
+                  download: `tnac-compliance-${win}.csv`,
+                  children: t("Export CSV")
+                }),
+                jsx("a", {
+                  className: "button-link secondary",
+                  href: htmlHref,
+                  download: `tnac-compliance-${win}.html`,
+                  children: t("Export HTML")
+                }),
+                canSend && jsx("button", {
+                  type: "button",
+                  disabled: sending || loading,
+                  onClick: sendToWebhook,
+                  children: sending ? t("Sending\u2026") : t("Send to Webhook")
+                })
+              ]
+            })
+          ]
+        }),
+        toast && jsx("p", {
+          className: toast.error ? "tnac-toast error" : "tnac-toast",
+          role: "status",
+          onClick: () => setToast(null),
+          children: toast.text
+        }),
+        error && jsx("p", {
+          className: "error",
+          role: "alert",
+          children: error
+        }),
+        loading && !report && jsx("p", { className: "hint", children: t("Loading\u2026") }),
+        report && summary && jsxs("div", {
+          style: { display: "grid", gap: "16px" },
+          children: [
+            // KPI Grid
+            jsxs("div", {
+              style: {
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+                gap: "12px"
+              },
+              children: [
+                jsxs("div", {
+                  style: {
+                    padding: "12px 14px",
+                    borderRadius: "12px",
+                    background: "var(--neu-surface-alt)",
+                    border: "1px solid var(--neu-line)"
+                  },
+                  children: [
+                    jsx("span", {
+                      style: { display: "block", fontSize: "12px", color: "var(--neu-muted)" },
+                      children: t("Auth success rate")
+                    }),
+                    jsx("strong", {
+                      style: { fontSize: "22px", color: "var(--neu-ink)" },
+                      children: `${summary.auth_success_rate}%`
+                    }),
+                    jsx("div", {
+                      style: { fontSize: "11.5px", color: "var(--neu-muted)" },
+                      children: `${summary.auth_passed} ${t("Passed")} / ${summary.auth_total} ${t("Total")}`
+                    })
+                  ]
+                }),
+                jsxs("div", {
+                  style: {
+                    padding: "12px 14px",
+                    borderRadius: "12px",
+                    background: "var(--neu-surface-alt)",
+                    border: "1px solid var(--neu-line)"
+                  },
+                  children: [
+                    jsx("span", {
+                      style: { display: "block", fontSize: "12px", color: "var(--neu-muted)" },
+                      children: t("Failed logins")
+                    }),
+                    jsx("strong", {
+                      style: {
+                        fontSize: "22px",
+                        color: summary.auth_failed > 0 ? "var(--neu-danger)" : "var(--neu-success)"
+                      },
+                      children: String(summary.auth_failed)
+                    }),
+                    jsx("div", {
+                      style: { fontSize: "11.5px", color: "var(--neu-muted)" },
+                      children: `${summary.failed_users} ${t("Users")} \xB7 ${summary.failed_devices} ${t("Devices")}`
+                    })
+                  ]
+                }),
+                jsxs("div", {
+                  style: {
+                    padding: "12px 14px",
+                    borderRadius: "12px",
+                    background: "var(--neu-surface-alt)",
+                    border: "1px solid var(--neu-line)"
+                  },
+                  children: [
+                    jsx("span", {
+                      style: { display: "block", fontSize: "12px", color: "var(--neu-muted)" },
+                      children: t("Config changes")
+                    }),
+                    jsx("strong", {
+                      style: { fontSize: "22px", color: "var(--neu-ink)" },
+                      children: String(summary.config_change_commands)
+                    }),
+                    jsx("div", {
+                      style: { fontSize: "11.5px", color: "var(--neu-muted)" },
+                      children: `${t("Backups")}: ${summary.config_backups_ok} OK / ${summary.config_backups_error} Err`
+                    })
+                  ]
+                }),
+                jsxs("div", {
+                  style: {
+                    padding: "12px 14px",
+                    borderRadius: "12px",
+                    background: "var(--neu-surface-alt)",
+                    border: "1px solid var(--neu-line)"
+                  },
+                  children: [
+                    jsx("span", {
+                      style: { display: "block", fontSize: "12px", color: "var(--neu-muted)" },
+                      children: t("Locked accounts")
+                    }),
+                    jsx("strong", {
+                      style: {
+                        fontSize: "22px",
+                        color: summary.locked_accounts > 0 ? "var(--neu-danger)" : "var(--neu-ink)"
+                      },
+                      children: String(summary.locked_accounts)
+                    }),
+                    jsx("div", {
+                      style: { fontSize: "11.5px", color: "var(--neu-muted)" },
+                      children: `${summary.disabled_accounts} ${t("Disabled")} / ${summary.total_users} ${t("Users")}`
+                    })
+                  ]
+                })
+              ]
+            }),
+            // Tables Grid: Top Failed Logins + Locked/Disabled Accounts
+            jsxs("div", {
+              style: {
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+                gap: "14px"
+              },
+              children: [
+                jsxs("div", {
+                  children: [
+                    jsx("h3", {
+                      style: { margin: "0 0 8px", fontSize: "14px" },
+                      children: t("Top failed logins")
+                    }),
+                    jsx("div", {
+                      className: "table-scroll",
+                      children: jsxs("table", {
+                        children: [
+                          jsx("thead", {
+                            children: jsxs("tr", {
+                              children: [
+                                jsx("th", { children: t("Username") }),
+                                jsx("th", { children: t("Device") }),
+                                jsx("th", { children: t("Failures") })
+                              ]
+                            })
+                          }),
+                          jsx("tbody", {
+                            children: report.top_failures.length ? report.top_failures.map(
+                              (row, idx) => jsxs(
+                                "tr",
+                                {
+                                  children: [
+                                    jsx("td", { children: row.username || t("Unknown") }),
+                                    jsx("td", {
+                                      children: jsx("code", { children: row.device || "\u2014" })
+                                    }),
+                                    jsx("td", { children: String(row.count) })
+                                  ]
+                                },
+                                `${row.username ?? ""}-${row.device ?? ""}-${idx}`
+                              )
+                            ) : jsx("tr", {
+                              children: jsx("td", {
+                                colSpan: 3,
+                                className: "hint",
+                                children: t("No failed authentications recorded.")
+                              })
+                            })
+                          })
+                        ]
+                      })
+                    })
+                  ]
+                }),
+                jsxs("div", {
+                  children: [
+                    jsx("h3", {
+                      style: { margin: "0 0 8px", fontSize: "14px" },
+                      children: t("Locked & disabled accounts")
+                    }),
+                    jsx("div", {
+                      className: "table-scroll",
+                      children: jsxs("table", {
+                        children: [
+                          jsx("thead", {
+                            children: jsxs("tr", {
+                              children: [
+                                jsx("th", { children: t("Username") }),
+                                jsx("th", { children: t("Status") })
+                              ]
+                            })
+                          }),
+                          jsx("tbody", {
+                            children: report.restricted_accounts.length ? report.restricted_accounts.slice(0, 10).map(
+                              (acc) => jsxs(
+                                "tr",
+                                {
+                                  children: [
+                                    jsx("td", { children: acc.username }),
+                                    jsx("td", {
+                                      children: jsx("span", {
+                                        className: `tnac-status-pill ${acc.locked ? "pill-bad" : "pill-warn"}`,
+                                        children: acc.locked ? t("Locked") : t("Disabled")
+                                      })
+                                    })
+                                  ]
+                                },
+                                acc.username
+                              )
+                            ) : jsx("tr", {
+                              children: jsx("td", {
+                                colSpan: 2,
+                                className: "hint",
+                                children: t("No locked or disabled accounts.")
+                              })
+                            })
+                          })
+                        ]
+                      })
+                    })
+                  ]
+                })
+              ]
+            }),
+            // Recent Configuration-Change Commands
+            jsxs("div", {
+              children: [
+                jsx("h3", {
+                  style: { margin: "0 0 8px", fontSize: "14px" },
+                  children: t("Recent configuration-change commands")
+                }),
+                jsx("div", {
+                  className: "table-scroll",
+                  children: jsxs("table", {
+                    children: [
+                      jsx("thead", {
+                        children: jsxs("tr", {
+                          children: [
+                            jsx("th", { children: t("Time") }),
+                            jsx("th", { children: t("Username") }),
+                            jsx("th", { children: t("Device") }),
+                            jsx("th", { children: t("Command") })
+                          ]
+                        })
+                      }),
+                      jsx("tbody", {
+                        children: report.config_changes.length ? report.config_changes.slice(0, 15).map(
+                          (cmd, idx) => jsxs(
+                            "tr",
+                            {
+                              children: [
+                                jsx("td", { children: fmtTime(cmd.timestamp) }),
+                                jsx("td", { children: cmd.username }),
+                                jsx("td", { children: jsx("code", { children: cmd.device }) }),
+                                jsx("td", { children: jsx("code", { children: cmd.command }) })
+                              ]
+                            },
+                            `${cmd.timestamp}-${idx}`
+                          )
+                        ) : jsx("tr", {
+                          children: jsx("td", {
+                            colSpan: 4,
+                            className: "hint",
+                            children: t("No configuration-change commands recorded.")
+                          })
+                        })
+                      })
+                    ]
+                  })
+                })
+              ]
+            })
+          ]
+        })
+      ]
+    });
+  }
+
   // src/addons/sidebar-enhancer.ts
   function initSidebarSubmenuEnhancer() {
     const win = window;
@@ -763,9 +1185,10 @@
         device_addresses: []
       };
       setEditMember(member);
-      setRolePreset(acc.role_preset || "super_admin");
+      const presetKey = acc.role_preset && acc.role_preset in PRESETS ? acc.role_preset : "custom";
+      setRolePreset(presetKey);
       setFeatures([...acc.features || []]);
-      setScopeMode(acc.scope_mode || "all");
+      setScopeMode(acc.scope_mode === "scoped" ? "scoped" : "all");
       setScopeTab("groups");
       setGroupIds([...acc.device_group_ids || []]);
       setDeviceAddrs([...acc.device_addresses || []]);
@@ -827,7 +1250,7 @@
     }
     function roleBadge(member) {
       const acc = member.access || { role_preset: "super_admin", features: PRESETS.super_admin.features };
-      const meta = PRESETS[acc.role_preset] || PRESETS.custom;
+      const meta = acc.role_preset && acc.role_preset in PRESETS ? PRESETS[acc.role_preset] : PRESETS.custom;
       return jsx("span", {
         style: {
           display: "inline-block",
@@ -888,7 +1311,7 @@
       return jsx("button", {
         type: "button",
         className: danger ? "danger" : "secondary",
-        disabled: busy || member.id === data.actor,
+        disabled: busy || member.id === data?.actor,
         onClick: () => setConfirmAction({ member, operation, label, danger }),
         children: label
       }, operation);
@@ -927,7 +1350,7 @@
               className: "tnac-rbac-header",
               children: [
                 jsx("h3", {
-                  children: isCreate ? t("Add Web Console Account", "Th\xEAm t\xE0i kho\u1EA3n Web Console") : t(`Edit Access \u2014 ${editMember.username}`, `Ph\xE2n quy\u1EC1n \u2014 ${editMember.username}`)
+                  children: isCreate ? t("Add Web Console Account", "Th\xEAm t\xE0i kho\u1EA3n Web Console") : t(`Edit Access \u2014 ${editMember?.username ?? ""}`, `Ph\xE2n quy\u1EC1n \u2014 ${editMember?.username ?? ""}`)
                 }),
                 jsx("button", {
                   type: "button",
@@ -1383,7 +1806,8 @@
       })
     ] });
   };
-  globalThis.TnacUserWebAccessCell = function UserWebAccessCell({ hooks, jsx, jsxs, user, self, vietnamese, onSaved }) {
+  globalThis.TnacUserWebAccessCell = function UserWebAccessCell({ hooks, jsx, jsxs, user: rawUser, self, vietnamese, onSaved }) {
+    const user = rawUser;
     const t = (en, vi) => vietnamese ? vi : en;
     const [open, setOpen] = hooks.useState(false);
     const [busy, setBusy] = hooks.useState(false);
@@ -1461,10 +1885,10 @@
       setErr("");
       setEnabled(!!acc);
       if (acc) {
-        const p = PRESETS[acc.role_preset] ? acc.role_preset : "custom";
+        const p = acc.role_preset === "super_admin" || acc.role_preset === "soc_viewer" || acc.role_preset === "custom" ? acc.role_preset : "custom";
         setRolePreset(p);
         setFeatures([...acc.features || PRESETS[p].features]);
-        setScopeMode(acc.scope_mode || "all");
+        setScopeMode(acc.scope_mode === "scoped" ? "scoped" : "all");
         setGroupIds([...acc.device_group_ids || []]);
         setDeviceAddrs([...acc.device_addresses || []]);
       } else {
@@ -1620,7 +2044,7 @@
                       jsxs("label", {
                         className: enabled ? "tnac-rbac-pill active" : "tnac-rbac-pill",
                         children: [
-                          jsx("input", { type: "checkbox", checked: enabled, onChange: (e) => setEnabled(e.target.checked) }),
+                          jsx("input", { type: "checkbox", checked: enabled, onChange: (e) => setEnabled(Boolean(e.target.checked)) }),
                           t("Allow Web Console sign-in", "Cho ph\xE9p \u0111\u0103ng nh\u1EADp Web Console")
                         ]
                       }),
@@ -1865,6 +2289,7 @@
       document.body.insertBefore(canvas, document.body.firstChild);
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
+      const drawCtx = ctx;
       const reducedMotion = globalThis.matchMedia && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const COLORS = ["79, 107, 237", "56, 200, 245"];
       let w = 0, h = 0, dpr = 1, rafId = 0, stopped = false;
@@ -1892,12 +2317,12 @@
         h = globalThis.innerHeight || 800;
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         if (!nodes.length) buildNodes();
         if (reducedMotion) drawFrame(0, false);
       }
       function drawFrame(now, step) {
-        ctx.clearRect(0, 0, w, h);
+        drawCtx.clearRect(0, 0, w, h);
         const isDark = document.documentElement.dataset.theme === "dark";
         const linkAlphaScale = isDark ? 0.22 : 0.17;
         const nodeAlphaScale = isDark ? 0.55 : 0.42;
@@ -1941,12 +2366,12 @@
             const dist = Math.hypot(dx, dy);
             if (dist < LINK_DIST) {
               const alpha = (1 - dist / LINK_DIST) * linkAlphaScale;
-              ctx.strokeStyle = `rgba(${a.rgb}, ${alpha.toFixed(3)})`;
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              ctx.moveTo(a.x, a.y);
-              ctx.lineTo(b.x, b.y);
-              ctx.stroke();
+              drawCtx.strokeStyle = `rgba(${a.rgb}, ${alpha.toFixed(3)})`;
+              drawCtx.lineWidth = 1;
+              drawCtx.beginPath();
+              drawCtx.moveTo(a.x, a.y);
+              drawCtx.lineTo(b.x, b.y);
+              drawCtx.stroke();
               if (activeLinks.length < 48) activeLinks.push([a, b]);
             }
           }
@@ -1964,32 +2389,32 @@
           }
           const px = p.a.x + (p.b.x - p.a.x) * p.t;
           const py = p.a.y + (p.b.y - p.a.y) * p.t;
-          const grad = ctx.createRadialGradient(px, py, 0, px, py, 8);
+          const grad = drawCtx.createRadialGradient(px, py, 0, px, py, 8);
           grad.addColorStop(0, `rgba(${p.rgb}, 0.65)`);
           grad.addColorStop(1, `rgba(${p.rgb}, 0)`);
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(px, py, 8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = `rgba(${p.rgb}, 0.85)`;
-          ctx.beginPath();
-          ctx.arc(px, py, 2.1, 0, Math.PI * 2);
-          ctx.fill();
+          drawCtx.fillStyle = grad;
+          drawCtx.beginPath();
+          drawCtx.arc(px, py, 8, 0, Math.PI * 2);
+          drawCtx.fill();
+          drawCtx.fillStyle = `rgba(${p.rgb}, 0.85)`;
+          drawCtx.beginPath();
+          drawCtx.arc(px, py, 2.1, 0, Math.PI * 2);
+          drawCtx.fill();
         }
         for (const n of nodes) {
           const breath = 0.72 + 0.28 * Math.sin(now * n.speed + n.phase);
           const glowR = n.r * 3.4;
-          const grad = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, glowR);
+          const grad = drawCtx.createRadialGradient(n.x, n.y, 0, n.x, n.y, glowR);
           grad.addColorStop(0, `rgba(${n.rgb}, ${(nodeAlphaScale * 0.55 * breath).toFixed(3)})`);
           grad.addColorStop(1, `rgba(${n.rgb}, 0)`);
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(n.x, n.y, glowR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = `rgba(${n.rgb}, ${(nodeAlphaScale * breath).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-          ctx.fill();
+          drawCtx.fillStyle = grad;
+          drawCtx.beginPath();
+          drawCtx.arc(n.x, n.y, glowR, 0, Math.PI * 2);
+          drawCtx.fill();
+          drawCtx.fillStyle = `rgba(${n.rgb}, ${(nodeAlphaScale * breath).toFixed(3)})`;
+          drawCtx.beginPath();
+          drawCtx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+          drawCtx.fill();
         }
       }
       function loop(now) {
@@ -2090,7 +2515,8 @@
           });
         });
         rows.forEach((row) => {
-          Array.from(row.children).forEach((td) => {
+          Array.from(row.children).forEach((cell) => {
+            const td = cell;
             if (td.dataset.tnacIpBound) return;
             const codeEl = td.querySelector("code");
             const raw = (codeEl ? codeEl.textContent : td.textContent || "").trim();
@@ -2220,7 +2646,7 @@
           if (!footer || !footer.classList.contains("tnac-table-footer")) {
             footer = document.createElement("div");
             footer.className = "tnac-table-footer";
-            scrollWrap.parentNode.insertBefore(footer, scrollWrap.nextSibling);
+            scrollWrap.parentNode?.insertBefore(footer, scrollWrap.nextSibling);
           }
           const countText = `Showing 1\u2013${rows.length} of ${rows.length}`;
           if (footer.dataset.tnacCount !== String(rows.length)) {
@@ -2373,7 +2799,8 @@
           disk_percent: d.disk_percent ?? 85,
           resource_seconds: d.resource_seconds ?? 300,
           failure_threshold: d.failure_threshold ?? 10,
-          repeat_minutes: Math.max(1, Math.round((d.repeat_seconds ?? 1800) / 60))
+          repeat_minutes: Math.max(5, Math.round((d.repeat_seconds ?? 1800) / 60)),
+          compliance_schedule: d.compliance_schedule || "off"
         });
         setWebhook("");
         setReplaceHook(!d.webhook_configured);
@@ -2395,7 +2822,7 @@
       if (webhook.trim()) return true;
       const savedEv = [...saved.events || []].sort().join(",");
       const draftEv = [...draft.events || []].sort().join(",");
-      return Boolean(saved.enabled) !== Boolean(draft.enabled) || (saved.name || "TNAC+") !== draft.name || savedEv !== draftEv || Number(saved.cpu_percent) !== Number(draft.cpu_percent) || Number(saved.memory_percent) !== Number(draft.memory_percent) || Number(saved.disk_percent) !== Number(draft.disk_percent) || Number(saved.resource_seconds) !== Number(draft.resource_seconds) || Number(saved.failure_threshold) !== Number(draft.failure_threshold) || Math.max(1, Math.round((saved.repeat_seconds ?? 1800) / 60)) !== Number(draft.repeat_minutes);
+      return Boolean(saved.enabled) !== Boolean(draft.enabled) || (saved.name || "TNAC+") !== draft.name || savedEv !== draftEv || Number(saved.cpu_percent) !== Number(draft.cpu_percent) || Number(saved.memory_percent) !== Number(draft.memory_percent) || Number(saved.disk_percent) !== Number(draft.disk_percent) || Number(saved.resource_seconds) !== Number(draft.resource_seconds) || Number(saved.failure_threshold) !== Number(draft.failure_threshold) || Math.max(5, Math.round((saved.repeat_seconds ?? 1800) / 60)) !== Number(draft.repeat_minutes) || (saved.compliance_schedule || "off") !== (draft.compliance_schedule || "off");
     }
     function validateErrors() {
       if (!draft) return {};
@@ -2404,9 +2831,12 @@
         const v = Number(draft[k]);
         if (!Number.isInteger(v) || v < 1 || v > 100) errs2[k] = `${label}: 1\u2013100%`;
       }
-      if (!Number.isInteger(Number(draft.resource_seconds)) || Number(draft.resource_seconds) < 60) errs2.resource_seconds = "Min 60s";
-      if (!Number.isInteger(Number(draft.failure_threshold)) || Number(draft.failure_threshold) < 1) errs2.failure_threshold = "Min 1";
-      if (!Number.isInteger(Number(draft.repeat_minutes)) || Number(draft.repeat_minutes) < 1) errs2.repeat_minutes = "Min 1 min";
+      const resSec = Number(draft.resource_seconds);
+      const failTh = Number(draft.failure_threshold);
+      const repMin = Number(draft.repeat_minutes);
+      if (!Number.isInteger(resSec) || resSec < 60 || resSec > 3600) errs2.resource_seconds = "60\u20133600s";
+      if (!Number.isInteger(failTh) || failTh < 1 || failTh > 1e3) errs2.failure_threshold = "1\u20131000";
+      if (!Number.isInteger(repMin) || repMin < 5 || repMin > 1440) errs2.repeat_minutes = "5\u20131440 min";
       return errs2;
     }
     async function csrf() {
@@ -2420,6 +2850,7 @@
         setToast({ text: t("Check threshold values before saving."), error: true });
         return;
       }
+      if (!draft) return;
       setBusy(true);
       try {
         const token = await csrf();
@@ -2432,7 +2863,8 @@
           disk_percent: Number(draft.disk_percent),
           resource_seconds: Number(draft.resource_seconds),
           failure_threshold: Number(draft.failure_threshold),
-          repeat_seconds: Number(draft.repeat_minutes) * 60
+          repeat_seconds: Number(draft.repeat_minutes) * 60,
+          compliance_schedule: draft.compliance_schedule || "off"
         };
         if (webhook.trim()) body.webhook_url = webhook.trim();
         const res = await fetch("/api/alerts", {
@@ -2478,7 +2910,8 @@
         disk_percent: saved.disk_percent ?? 85,
         resource_seconds: saved.resource_seconds ?? 300,
         failure_threshold: saved.failure_threshold ?? 10,
-        repeat_minutes: Math.max(1, Math.round((saved.repeat_seconds ?? 1800) / 60))
+        repeat_minutes: Math.max(5, Math.round((saved.repeat_seconds ?? 1800) / 60)),
+        compliance_schedule: saved.compliance_schedule || "off"
       });
       setWebhook("");
       setReplaceHook(!saved.webhook_configured);
@@ -2740,6 +3173,7 @@
                       const ids = group.items.map((i) => i.id);
                       const allOn = ids.every((id) => draft.events.includes(id));
                       function toggleGroup() {
+                        if (!draft) return;
                         const next = allOn ? draft.events.filter((id) => !ids.includes(id)) : Array.from(/* @__PURE__ */ new Set([...draft.events, ...ids]));
                         setDraft({ ...draft, events: next });
                       }
@@ -2816,7 +3250,7 @@
                           ["disk_percent", t("Docker storage"), "%", 1, 100, t("Alert when disk usage exceeds this.")],
                           ["resource_seconds", t("Duration"), "s", 60, 3600, t("Sustained seconds before alerting.")],
                           ["failure_threshold", t("Failed auths (5m)"), "cnt", 1, 1e3, t("Failures in 5 minutes to trigger burst.")],
-                          ["repeat_minutes", t("Reminder interval"), t("min"), 1, 1440, `${Number(draft.repeat_minutes || 30) * 60}s ${t("between repeats.")}`]
+                          ["repeat_minutes", t("Reminder interval"), t("min"), 5, 1440, `${Number(draft.repeat_minutes || 30) * 60}s ${t("between repeats.")}`]
                         ].map(([key, label, unit, min, max, helper]) => jsxs("div", {
                           className: "tnac-alerts-field",
                           children: [
@@ -2838,6 +3272,27 @@
                             errs[key] ? jsx("span", { className: "tnac-inline-err", children: errs[key] }) : jsx("p", { className: "tnac-alerts-helper", children: helper })
                           ]
                         }, key))
+                      ]
+                    }),
+                    jsxs("div", {
+                      className: "tnac-alerts-field",
+                      style: { marginTop: "12px" },
+                      children: [
+                        jsx("label", { htmlFor: "tnac-compliance-schedule", children: t("Scheduled compliance digest") }),
+                        jsx("select", {
+                          id: "tnac-compliance-schedule",
+                          value: draft.compliance_schedule || "off",
+                          onChange: (e) => setDraft({ ...draft, compliance_schedule: e.target.value }),
+                          children: [
+                            jsx("option", { value: "off", children: t("Off (manual export / send only)") }, "off"),
+                            jsx("option", { value: "weekly", children: t("Weekly (Mondays 08:00 UTC+7)") }, "weekly"),
+                            jsx("option", { value: "monthly", children: t("Monthly (1st of month 08:00 UTC+7)") }, "monthly")
+                          ]
+                        }),
+                        jsx("p", {
+                          className: "tnac-alerts-helper",
+                          children: t("Automatically send a weekly or monthly compliance summary to this webhook.")
+                        })
                       ]
                     })
                   ]
@@ -2885,20 +3340,22 @@
 
   // src/addons/overview-dashboard.ts
   window.TnacOverviewDashboard = function TnacOverviewDashboard({
-    data,
-    deployment,
+    data: rawData,
+    deployment: rawDeployment,
     error,
     busy,
     navigate,
     hooks,
     jsx,
     jsxs,
-    Fragment,
     t,
     language,
     formatTime
   }) {
-    const { useState, useEffect, useMemo } = hooks;
+    const data = rawData;
+    const deployment = rawDeployment;
+    const { useState, useEffect } = hooks;
+    const useMemo = hooks.useMemo ?? ((factory, _deps) => factory());
     const [win, setWin] = useState("24h");
     const [winCache, setWinCache] = useState({});
     const [hoverKey, setHoverKey] = useState(null);
@@ -3016,11 +3473,12 @@
       ["postgres", "PostgreSQL"]
     ];
     const services = svcKeys.map(([key, label]) => {
-      const statusStr = isSnap ? deployment?.services?.[key] : null;
-      const online = ["healthy", "unhealthy", "starting", "running"].includes(statusStr);
-      const offline = ["exited", "created", "paused", "restarting", "dead", "removing", "missing"].includes(statusStr);
+      const statusStr = isSnap ? deployment?.services?.[key] ?? null : null;
+      const online = statusStr != null && ["healthy", "unhealthy", "starting", "running"].includes(statusStr);
+      const offline = statusStr != null && ["exited", "created", "paused", "restarting", "dead", "removing", "missing"].includes(statusStr);
       const ok = statusStr ? online : Boolean(data);
-      const latency = online && typeof deployment?.probe_latency_ms?.[key] === "number" ? deployment.probe_latency_ms[key].toFixed(1) : null;
+      const latencyVal = deployment?.probe_latency_ms?.[key];
+      const latency = online && typeof latencyVal === "number" ? latencyVal.toFixed(1) : null;
       const started = online ? deployment?.service_started_at?.[key] : null;
       let ago = "";
       if (started && deployment?.observed_at) {
@@ -3678,7 +4136,7 @@
                 })
               ]
             }),
-            data?.recent?.length > 0 ? jsxs("div", {
+            (data?.recent?.length ?? 0) > 0 ? jsxs("div", {
               className: "tnac-changes-list",
               children: [
                 // Subtle borderless column labels
@@ -3694,7 +4152,7 @@
                     jsx("span", { style: { textAlign: "right" }, children: t("Time (UTC+07:00)") })
                   ]
                 }),
-                ...data.recent.slice(0, 6).map((r, i) => {
+                ...(data?.recent ?? []).slice(0, 6).map((r, i) => {
                   const resLower = String(r.result || "").toLowerCase();
                   const resTone = ["pass", "allow", "success", "committed"].includes(resLower) ? "good" : ["fail", "deny", "error"].includes(resLower) ? "bad" : "warn";
                   const resIco = resTone === "good" ? "\u2713" : resTone === "bad" ? "\u2715" : "\u2022";
@@ -3774,6 +4232,7 @@
   };
 
   // src/addons/config-backups.ts
+  var cbToastTimer;
   window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
     hooks,
     jsx,
@@ -3785,7 +4244,8 @@
     canManageSettings
   }) {
     const allowSettings = canManageSettings !== void 0 ? canManageSettings : canManage;
-    const { useState, useEffect, useCallback } = hooks;
+    const { useState, useEffect } = hooks;
+    const useCallback = hooks.useCallback;
     const [devices, setDevices] = useState([]);
     const [settings, setSettings] = useState(null);
     const [busy, setBusy] = useState(true);
@@ -3806,8 +4266,8 @@
     const [viewMode, setViewMode] = useState("diff");
     const showToast = useCallback((msg) => {
       setToast(msg);
-      window.clearTimeout(window.__tnacCbToast);
-      window.__tnacCbToast = window.setTimeout(() => setToast(""), 2600);
+      window.clearTimeout(cbToastTimer);
+      cbToastTimer = window.setTimeout(() => setToast(""), 2600);
     }, []);
     const apiCall = useCallback(async (path, payload) => {
       const opts = { credentials: "same-origin", cache: "no-store" };
@@ -3832,7 +4292,7 @@
         setDevices(data.devices || []);
         setSettings(data.settings || null);
       } catch (e) {
-        setErr(e.message || "Unable to load configuration backups.");
+        setErr(e instanceof Error ? e.message : "Unable to load configuration backups.");
       } finally {
         setBusy(false);
       }
@@ -3850,7 +4310,7 @@
         setDiffData(data);
       } catch (e) {
         setDiffData(null);
-        showToast(e.message || "No snapshot available yet");
+        showToast(e instanceof Error ? e.message : "No snapshot available yet");
       } finally {
         setDiffBusy(false);
       }
@@ -3871,7 +4331,7 @@
         setFromId(prev);
         if (latest) await loadDiff(dev.address, prev, latest);
       } catch (e) {
-        showToast(e.message || "Failed to load snapshots");
+        showToast(e instanceof Error ? e.message : "Failed to load snapshots");
       }
     };
     const runBackup = async (ip) => {
@@ -3897,7 +4357,7 @@
           await openHistory(activeDev);
         }
       } catch (e) {
-        setErr(e.message || "Backup failed");
+        setErr(e instanceof Error ? e.message : "Backup failed");
       } finally {
         setRunningIp("");
       }
@@ -3925,7 +4385,7 @@
         showToast(t("SSH host key reset \u2014 next backup will pin the new key"));
         await loadAll();
       } catch (ex) {
-        setErr(ex.message || t("Unable to reset SSH host key"));
+        setErr(ex instanceof Error ? ex.message : t("Unable to reset SSH host key"));
       }
     };
     const saveSettings = async (e) => {
@@ -3938,7 +4398,7 @@
         setSettingsOpen(false);
         showToast(t("Backup settings saved"));
       } catch (ex) {
-        setErr(ex.message || t("Unable to save settings"));
+        setErr(ex instanceof Error ? ex.message : t("Unable to save settings"));
       } finally {
         setSavingSettings(false);
       }
@@ -4031,7 +4491,7 @@
                     type: "button",
                     className: `secondary tnac-kpi-chip${filter === k ? " is-active" : ""}`,
                     "aria-pressed": filter === k ? "true" : "false",
-                    onClick: () => setFilter(k),
+                    onClick: () => setFilter(String(k)),
                     children: [
                       jsx("span", { className: `tnac-kpi-dot dot-${dot}` }),
                       jsx("span", { className: "tnac-kpi-lbl", children: lbl }),
@@ -4439,5 +4899,6 @@
   var g = globalThis;
   g.TnacInfoTip = TnacInfoTip;
   g.TnacDocumentationPanel = TnacDocumentationPanel;
+  g.TnacComplianceReportPanel = TnacComplianceReportPanel;
   initSidebarSubmenuEnhancer();
 })();
