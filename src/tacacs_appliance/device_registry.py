@@ -281,12 +281,17 @@ class DeviceRegistry(DeviceSecretProvider):
             raise ValueError("invalid group")
         if type(level) is not int or not 0 <= level <= 15 or type(enabled) is not bool:
             raise ValueError("invalid state")
-        mappings = validate_mappings(
-            payload.get(
-                "access_mappings",
-                [dict(group=group, privilege=level, mode="policy")] if group else [],
+        if "access_mappings" in payload and payload["access_mappings"] is None:
+            mappings = None
+        else:
+            mappings = validate_mappings(
+                payload.get(
+                    "access_mappings",
+                    [dict(group=group, privilege=level, mode="policy")]
+                    if group
+                    else [],
+                )
             )
-        )
         if not isinstance(secret, str) or (
             secret
             and (
@@ -309,6 +314,12 @@ class DeviceRegistry(DeviceSecretProvider):
                     (self.tenant, address),
                 ).fetchone()
                 exists = previous is not None and not previous[5]
+                if mappings is None:
+                    mappings = (
+                        validate_mappings(previous[10])
+                        if exists and isinstance(previous[10], list)
+                        else []
+                    )
                 if scope is not None and previous is not None:
                     require_device_scope(scope, previous[3], previous[4])
                 if (operation == "create" and exists) or (

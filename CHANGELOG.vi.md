@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.6.4 — 16/12/2026
+
+- **Siết chặt Web RBAC & Device Scope:** Bắt buộc quyền `system.manage` trên toàn bộ API chính sách lệnh/mô phỏng (`_get_policy`, `_handle_simulation_reports`, `_handle_policies`) và `/api/identities/console-access`; chặn scoped operator tự thêm IP switch ngoài phạm vi qua `/api/device-access-groups` hoặc sửa cài đặt backup toàn cục `/api/config-backups/settings`; tách rạch ròi quyền xem log theo tham số `kind` (`logs.aaa.view` ↔ `logs.audit.view`); đẩy bộ lọc `allowed_addresses` thẳng xuống SQL `WHERE` trên `GET /api/devices` và `GET /api/audit`; kiểm soát `/api/inventory`, `POST /api/devices` (`network.manage`) và lọc `/api/device-syslog/profiles` theo scope.
+- **Cứng hóa SSH Config Backup, TACACS+ Rate-Limiter & UDP Syslog:** Áp dụng giới hạn `2 MiB` theo luồng trên FortiGate và `64 KiB` khi đọc banner/prompt PTY; chặn ký tự điều khiển (`\r`/`\n`) trong mật khẩu SSH/enable và chỉ gửi `enable_password` khi nhận đúng prompt; mở rộng che bí mật cấu hình switch (FortiGate `set key ENC`, Cisco `key 6`, `pre-shared-key address`, SNMPv3 `auth` + `priv aes`, NTP, OSPF, BGP); thêm khóa theo từng switch, rate-limit và chạy nền `202 Accepted` cho `Backup All`; sửa lỗi short-circuit của rate-limiter TCP/49 trong `server.py`; thêm giới hạn tốc độ nhận gói, trần `500.000` dòng và tự dọn thư mục rỗng cho UDP Syslog; giữ nguyên `access_mappings` khi client gửi `null` lúc sửa thiết bị.
+- **Hợp nhất 100% mã nguồn Frontend & sửa lỗi UI:** Hợp nhất `console.js` về `frontend/src/main.tsx` (tách `frontend/src/slack-alerts.tsx`, đồng bộ 212 chuỗi tiếng Việt, khôi phục deep-link `#/devices?status=enabled`, nút `TnacConnectionGuide`, ô lọc `Session ID` ở Command History và bổ sung CSS layout cho trang Profile & Audit Trail), sửa lỗi `loadAll()` ở nút **Trust new key** và ẩn nút Backup Settings với scoped operator, bắt buộc kiểm tra khớp byte-for-byte cả `console.js` lẫn `web-admins.js` trong `frontend/test-addons.mjs`, và mở rộng CI Ruff cho toàn bộ `src`, `scripts` và `tests`.
+
 ## v1.6.3 — 15/12/2026
 
 - **Chống tràn bộ nhớ (OOM) khi đọc SSH Config Backup:** Đặt giới hạn cứng `2 MiB` (`MAX_SSH_CONFIG_BYTES`) trong vòng lặp đọc cấu hình SSH ở `config_backup.py` và ánh xạ thông báo lỗi chuẩn hóa không rò rỉ chi tiết nội bộ.

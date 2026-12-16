@@ -2,6 +2,12 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.6.4 — 2026-12-16
+
+- **Web RBAC & Device Scope Hardening:** Enforce `_web_gate("system.manage")` across all policy lifecycle & simulation endpoints (`_get_policy`, `_handle_simulation_reports`, `_handle_policies`) and `/api/identities/console-access`; block scoped operators from adding out-of-scope switch IPs via `/api/device-access-groups` (`add_device`, `remove_device`, `device_addresses`) or modifying global `/api/config-backups/settings`; enforce per-`kind` log stream permissions on `/api/logs` & `/api/reports`; push `allowed_addresses` into SQL `WHERE` on `GET /api/devices` and `GET /api/audit`; gate `/api/inventory`, `POST /api/devices` (`network.manage`), and filter `/api/device-syslog/profiles` by scope.
+- **SSH Config Backup, TACACS+ Rate-Limiter & Syslog Hardening:** Enforce `MAX_SSH_CONFIG_BYTES` (2 MiB) on FortiGate streaming pulls and `64 KiB` caps on PTY banner/prompt reads; reject control characters (`\r`/`\n`) in SSH/enable passwords and verify password prompts before sending `enable_password`; expand switch secret redaction (FortiGate `set key ENC`, Cisco `key 6`, `pre-shared-key address`, SNMPv3 `auth` + `priv aes`, NTP, OSPF, BGP); add per-device locks, rate-limiting, and non-blocking `202 Accepted` background execution for `Backup All`; fix TACACS+ TCP/49 rate-limiter short-circuit order in `server.py`; add UDP Syslog ingestion rate limits, `500,000` row cap, and empty archive directory pruning; preserve existing `access_mappings` when `null` is submitted during device edits.
+- **100% Unified Frontend Source & UI Fixes:** Unify `src/tacacs_appliance/console/console.js` directly into `frontend/src/main.tsx` (adding `frontend/src/slack-alerts.tsx`, syncing 212 Vietnamese strings, restoring `#/devices?status=enabled` deep link, `TnacConnectionGuide`, `Session ID` accounting filter, and missing profile/activity-log CSS rules), fix `resetHostKey()` (`loadAll()`) and hide global Backup Settings from scoped operators in `config-backups.ts`, enforce byte-for-byte esbuild parity for both `console.js` and `web-admins.js` in `frontend/test-addons.mjs`, and expand Ruff CI lint/format checks across `src`, `scripts`, and `tests`.
+
 ## v1.6.3 — 2026-12-15
 
 - **SSH Backup Memory-Exhaustion Guard:** Enforce a strict `2 MiB` output cap (`MAX_SSH_CONFIG_BYTES`) while reading switch configuration streams in `config_backup.py` and map limit violations to a fixed non-leaking error summary.
