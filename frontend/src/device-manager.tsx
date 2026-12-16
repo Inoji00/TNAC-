@@ -1,16 +1,17 @@
+import {jsx,jsxs,Fragment} from 'react/jsx-runtime';
 import {PagedTable,PageButtons,PAGE_SIZE,useCursorPages} from './pagination';
 import {vietnamTime} from './audit-time';
 import {useI18n} from './i18n';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {SharedSecretField} from './shared-secret-field';
 import {InfoTip} from './info-tip';
-import {AccessMappings,type AccessMapping} from './access-mappings';
+import {type AccessMapping} from './access-mappings';
 import {groupPath,type DeviceAction,type DeviceGroup,type DeviceScope} from './device-group-model';
-export type Device={address:string;name:string;enabled:boolean;shell_group:string;privilege:number;saved_at?:string;access_mappings?:AccessMapping[];description?:string;location_id?:string|null;device_type_id?:string|null;revision?:number;runtime_revision?:number|null;runtime_state?:string;runtime_observed_at?:string|null};
+export type Device={address:string;name:string;enabled:boolean;shell_group:string;privilege:number;saved_at?:string;access_mappings?:AccessMapping[];description?:string;location_id?:string|null;device_type_id?:string|null;access_group_id?:string|null;has_own_secret?:boolean;revision?:number;runtime_revision?:number|null;runtime_state?:string;runtime_observed_at?:string|null};
 export type Devices={devices:Device[];truncated:boolean;application:string;transport:string;next_after?:string|null;search?:string;status?:string;location_id?:string;device_type_id?:string;access?:DeviceScope|null};
 export type DeviceInput=Device&{secret:string;operation?:'create'|'edit'};
 export function DeviceManager({busy:externalBusy,devices,onLoad,onSave,onDelete,onReveal,groups=[],identityGroups=[],initialView='list'}:{identityGroups?:string[];initialView?:'list'|'create';onDelete?:(address:string)=>Promise<void>;onReveal?:(address:string,password:string)=>Promise<string>;groups?:DeviceGroup[];busy:boolean;devices:Devices|null;onLoad:(query?:string)=>void|Promise<Devices|undefined>;onSave:(payload:DeviceInput)=>Promise<void>}){
-  const {t}=useI18n();
+  const {t,language}=useI18n();
 
   const [editing,setEditing]=useState(initialView==='create'),[saving,setSaving]=useState(false),[saveError,setSaveError]=useState(false);
   const [selected,setSelected]=useState<Device|null>(null),[revision,setRevision]=useState(0);
@@ -21,7 +22,8 @@ export function DeviceManager({busy:externalBusy,devices,onLoad,onSave,onDelete,
   const can=(action:DeviceAction)=>!access||access.actions.includes(action);
   const canModify=can('edit')||can('set_enabled')||can('rotate_secret')||can('edit_mappings');
   const canOpen=canModify||(can('reveal_secret')&&!!onReveal);
-  const [search,setSearch]=useState(devices?.search??''),[status,setStatus]=useState(devices?.status??'all');
+  const hashStatus=typeof window!=='undefined'&&window.location.hash.startsWith('#/devices?')&&new URLSearchParams(window.location.hash.split('?')[1]||'').get('status')==='enabled'?'enabled':undefined;
+  const [search,setSearch]=useState(devices?.search??''),[status,setStatus]=useState(hashStatus??devices?.status??'all');
   const [location,setLocation]=useState(devices?.location_id??''),[deviceType,setDeviceType]=useState(devices?.device_type_id??'');
   const [dirty,setDirty]=useState(false),[rotate,setRotate]=useState<DeviceInput|null>(null);
   const searchInput=useRef<HTMLInputElement>(null),rotationDialog=useRef<HTMLDialogElement>(null);
@@ -78,7 +80,7 @@ export function DeviceManager({busy:externalBusy,devices,onLoad,onSave,onDelete,
     if(invalid){invalid.reportValidity();return;}
     const data=new FormData(form);
     if(selected?!canModify:!can('create'))return;
-    const payload:DeviceInput={operation:selected?'edit':'create',address:String(data.get('address')),name:String(data.get('name')),enabled:can('set_enabled')?data.get('enabled')==='on':selected?.enabled??false,shell_group:can('edit_mappings')?'':selected?.shell_group??'',privilege:can('edit_mappings')?1:selected?.privilege??1,access_mappings:can('edit_mappings')?JSON.parse(String(data.get('access_mappings'))):selected?.access_mappings??[],secret:String(data.get('secret')??''),description:String(data.get('description')),location_id:String(data.get('location_id')??selected?.location_id??access?.location_id??'')||null,device_type_id:String(data.get('device_type_id')??selected?.device_type_id??access?.device_type_id??'')||null};
+    const rawMappings=data.get('access_mappings');const parsedMappings=typeof rawMappings==='string'&&rawMappings?JSON.parse(rawMappings):(selected?.access_mappings??[]);const payload:DeviceInput={operation:selected?'edit':'create',address:String(data.get('address')),name:String(data.get('name')),enabled:can('set_enabled')?data.get('enabled')==='on':selected?.enabled??false,shell_group:can('edit_mappings')?'':selected?.shell_group??'',privilege:can('edit_mappings')?1:selected?.privilege??1,access_mappings:can('edit_mappings')?parsedMappings:selected?.access_mappings??[],secret:String(data.get('secret')??''),description:String(data.get('description')),location_id:String(data.get('location_id')??selected?.location_id??access?.location_id??'')||null,device_type_id:String(data.get('device_type_id')??selected?.device_type_id??access?.device_type_id??'')||null};
     if(selected&&payload.secret){setRotate(payload);return;}
     save(payload);
   }
@@ -87,7 +89,7 @@ export function DeviceManager({busy:externalBusy,devices,onLoad,onSave,onDelete,
   }
   return <>
     {!editing&&<>
-    <section className="card"><div className="section-heading"><h2>{t("Registered devices")} <InfoTip label={t("Device inventory")}>{t("Only managed registry entries appear here. Startup-config clients remain separate. Saving the same source IP overrides that registration; disabling it blocks it. Changes apply to new requests, not existing SSH sessions.")}{onDelete&&can('delete')&&<span className="tooltip-paragraph">{t('Disable a switch before deleting it. Removal preserves an IP block and audit history; re-adding requires a new shared secret.')}</span>}</InfoTip></h2><div className="actions">{devices&&can('create')&&<button disabled={busy} onClick={()=>openEditor(null)}>{t("Add device")}</button>}<button className="secondary" disabled={busy} onClick={()=>list()}>{t("Refresh devices")}</button></div></div>
+    <section className="card"><div className="section-heading"><h2>{t("Registered devices")} <InfoTip label={t("Device inventory")}>{t("Only managed registry entries appear here. Startup-config clients remain separate. Saving the same source IP overrides that registration; disabling it blocks it. Changes apply to new requests, not existing SSH sessions.")}{onDelete&&can('delete')&&<span className="tooltip-paragraph">{t('Disable a switch before deleting it. Removal preserves an IP block and audit history; re-adding requires a new shared secret.')}</span>}</InfoTip></h2><div className="actions">{(globalThis as {TnacConnectionGuide?:(props:{jsx:typeof jsx;jsxs:typeof jsxs;fragment:typeof Fragment;language:string})=>unknown}).TnacConnectionGuide?.({jsx,jsxs,fragment:Fragment,language}) as React.ReactNode}{devices&&can('create')&&<button disabled={busy} onClick={()=>openEditor(null)}>{t("Add device")}</button>}<button className="secondary" disabled={busy} onClick={()=>list()}>{t("Refresh devices")}</button></div></div>
       <form className="list-toolbar device-toolbar" onSubmit={event=>{event.preventDefault();list();}}><label>{t('Search devices')}<input ref={searchInput} aria-keyshortcuts="Control+K Meta+K" value={search} maxLength={64} disabled={busy} onChange={event=>setSearch(event.target.value)} placeholder={t('Name or source IP')}/></label>{(['location','device_type'] as const).map(kind=><label key={kind}>{t(kind==='location'?'Location':'Device Type')}
         <select disabled={busy} value={kind==='location'?location:deviceType} onChange={event=>(kind==='location'?setLocation:setDeviceType)(event.target.value)}>
           <option value="">{t('All')}</option>{groups.filter(group=>group.kind===kind).map(group=><option key={group.id} value={group.id}>{groupPath(groups,group.id)}</option>)}
@@ -101,7 +103,7 @@ export function DeviceManager({busy:externalBusy,devices,onLoad,onSave,onDelete,
           <td>{groupPath(groups,item.device_type_id)||'—'}</td>
           <td><span className="badge device-protocol">{'TACACS+'}</span></td>
           <td>{groupPath(groups,item.location_id)||'—'}</td>
-          <td><span className={'badge '+(item.enabled?'status-enabled':'status-disabled')}>{t(item.enabled?'Enabled':'Disabled')}</span></td>
+          <td><span className={'badge '+(item.enabled?'status-enabled':'status-disabled')}>{t(item.enabled?'Enabled':'Disabled')}</span>{item.has_own_secret===false&&!item.access_group_id&&<span className="badge tnac-badge-warn" title={t('No TACACS+ key configured; assign to a Device Group or add a key.')}>{t('No key')}</span>}</td>
           {(canOpen||(onDelete&&can('delete')))&&<td><div className="actions device-actions">
             {canOpen&&<button type="button" className="secondary" disabled={busy} onClick={()=>openEditor(item)}>{t(canModify?'Edit':'View saved key')}</button>}
             {onDelete&&can('delete')&&<button type="button" className="secondary device-delete" disabled={busy||item.enabled}
@@ -113,7 +115,7 @@ export function DeviceManager({busy:externalBusy,devices,onLoad,onSave,onDelete,
 
     </section>
     {removeError&&<p className="notice" role="alert">{t('Unable to remove device. Disable it first and check permissions.')}</p>}
-    {removal&&onDelete&&<div className="notice">{t('Remove this disabled switch?')} <strong>{removal.name} · {removal.address}</strong><div className="actions"><button className="danger" disabled={removing} onClick={()=>{setRemoving(true);void onDelete(removal.address).then(()=>{pages.accept(1,null);setRemoval(null);setSelected(null);setRevision(value=>value+1);}).catch(()=>setRemoveError(true)).finally(()=>setRemoving(false));}}>{t('Confirm delete')}</button><button className="secondary" disabled={removing} onClick={()=>setRemoval(null)}>{t('Cancel')}</button></div></div>}
+    {removal&&onDelete&&<div className="tnac-confirm-backdrop" role="dialog" aria-modal="true" onClick={event=>{if(event.target===event.currentTarget&&!removing)setRemoval(null);}}><div className="tnac-confirm-modal"><h3>{t('Remove this disabled switch?')}</h3><p className="tnac-confirm-target">{removal.name} · {removal.address}</p><div className="tnac-confirm-actions"><button type="button" className="secondary" disabled={removing} onClick={()=>setRemoval(null)}>{t('Cancel')}</button><button type="button" className="tnac-btn-danger" disabled={removing} onClick={()=>{setRemoving(true);void onDelete(removal.address).then(()=>{pages.accept(1,null);setRemoval(null);setSelected(null);setRevision(value=>value+1);}).catch(()=>setRemoveError(true)).finally(()=>setRemoving(false));}}>{t('Confirm delete')}</button></div></div></div>}
     </>}
     {editing&&<section className="card configuration-editor device-editor">
       <div className="section-heading">
@@ -150,7 +152,7 @@ export function DeviceManager({busy:externalBusy,devices,onLoad,onSave,onDelete,
         {(!selected||can('rotate_secret')||(can('reveal_secret')&&onReveal))&&<SharedSecretField existing={!!selected} busy={busy} readOnly={!!selected&&!can('rotate_secret')} onDraft={()=>setDirty(true)} reveal={selected&&can('reveal_secret')&&onReveal?password=>onReveal(selected.address,password):undefined}/>}
         {selected?.saved_at&&<p className="field-hint device-saved-at">{t('Saved at')} · {vietnamTime(selected.saved_at)}</p>}
         </div></div>
-        <AccessMappings groups={identityGroups} initial={selected?.access_mappings??(selected?.shell_group?[{group:selected.shell_group,privilege:selected.privilege,mode:'policy'}]:[])} busy={busy||!can('edit_mappings')} onChange={()=>setDirty(true)}/>
+        <input type="hidden" name="access_mappings" value={JSON.stringify(selected?.access_mappings??(selected?.shell_group?[{group:selected.shell_group,privilege:selected.privilege,mode:'policy'}]:[]))}/>
         {selected&&<aside className="device-saved-details"><h3>{t('Saved configuration')}</h3>
           <dl>{[
             [t('Status'),<span className="badge">{t(selected.enabled?'Enabled':'Disabled')}</span>],

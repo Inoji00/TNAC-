@@ -7,7 +7,9 @@ class PostgresAdminAudit:
     def __init__(self, pool, tenant_id):
         self.pool, self.tenant = pool, UUID(tenant_id)
 
-    def list_events(self, actor, *, before=9223372036854775807, limit=50):
+    def list_events(
+        self, actor, *, before=9223372036854775807, limit=50, allowed_addresses=None
+    ):
         if (
             type(before) is not int
             or not 1 <= before <= 9223372036854775807
@@ -27,12 +29,24 @@ class PostgresAdminAudit:
                 ).fetchone()
                 if allowed is None:
                     raise PermissionError("audit permission required")
-                rows = connection.execute(
-                    "SELECT id,chain_sequence,occurred_at,left(actor,256),left(source,256),"
-                    "left(action,256),left(target,256),left(result,256),event_hash FROM audit_events "
-                    "WHERE tenant_id=%s AND chain_sequence<%s ORDER BY chain_sequence DESC LIMIT %s",
-                    (self.tenant, before, limit + 1),
-                ).fetchall()
+                if allowed_addresses is not None:
+                    addr_list = sorted(allowed_addresses)
+                    if not addr_list:
+                        return dict(items=[], next_before=None)
+                    rows = connection.execute(
+                        "SELECT id,chain_sequence,occurred_at,left(actor,256),left(source,256),"
+                        "left(action,256),left(target,256),left(result,256),event_hash FROM audit_events "
+                        "WHERE tenant_id=%s AND chain_sequence<%s AND source='tacacs' AND target = ANY(%s) "
+                        "ORDER BY chain_sequence DESC LIMIT %s",
+                        (self.tenant, before, addr_list, limit + 1),
+                    ).fetchall()
+                else:
+                    rows = connection.execute(
+                        "SELECT id,chain_sequence,occurred_at,left(actor,256),left(source,256),"
+                        "left(action,256),left(target,256),left(result,256),event_hash FROM audit_events "
+                        "WHERE tenant_id=%s AND chain_sequence<%s ORDER BY chain_sequence DESC LIMIT %s",
+                        (self.tenant, before, limit + 1),
+                    ).fetchall()
         names = (
             "event_id",
             "sequence",

@@ -47,6 +47,11 @@ def writer(path):
     return db
 
 
+MAX_EVENTS = 500_000
+MAX_EVENTS_PER_SEC_GLOBAL = 2000
+MAX_EVENTS_PER_SEC_SOURCE = 200
+
+
 def prune(db, now):
     with db:
         deleted = db.execute(
@@ -54,6 +59,14 @@ def prune(db, now):
             "(SELECT id FROM events WHERE received < ? ORDER BY received, id LIMIT 500)",
             (now - RETENTION_SECONDS,),
         ).rowcount
+        total = db.execute("SELECT count(*) FROM events").fetchone()[0]
+        if total > MAX_EVENTS:
+            overflow = min(total - MAX_EVENTS, 500)
+            deleted += db.execute(
+                "DELETE FROM events WHERE id IN "
+                "(SELECT id FROM events ORDER BY received, id LIMIT ?)",
+                (overflow,),
+            ).rowcount
         if db.execute("PRAGMA freelist_count").fetchone()[0]:
             db.execute("PRAGMA incremental_vacuum(64)")
     return deleted
@@ -180,14 +193,31 @@ def collect(port):
         pending = []
         maintenance = 0
         flush = time.monotonic() + 0.25
+        rate_window = int(time.monotonic())
+        global_count = 0
+        source_counts: dict[str, int] = {}
         while True:
             try:
                 data, peer = listener.recvfrom(MAX_MESSAGE + 1)
             except TimeoutError:
                 data = b""
             now = int(time.time())
+            sec = int(time.monotonic())
+            if sec != rate_window:
+                rate_window = sec
+                global_count = 0
+                source_counts.clear()
             if 0 < len(data) <= MAX_MESSAGE:
-                pending.append((now, peer[0], *parse_message(data)))
+                src_ip = peer[0]
+                src_cnt = source_counts.get(src_ip, 0)
+                if (
+                    global_count < MAX_EVENTS_PER_SEC_GLOBAL
+                    and src_cnt < MAX_EVENTS_PER_SEC_SOURCE
+                    and len(source_counts) < 4096
+                ):
+                    global_count += 1
+                    source_counts[src_ip] = src_cnt + 1
+                    pending.append((now, src_ip, *parse_message(data)))
             if pending and (len(pending) >= 128 or time.monotonic() >= flush):
                 with db:
                     db.executemany(
@@ -198,7 +228,7 @@ def collect(port):
                 flush = time.monotonic() + 0.25
             if now >= maintenance:
                 deleted = prune(db, now)
-                maintenance = now + (1 if deleted == 500 else 3600)
+                maintenance = now + (1 if deleted >= 500 else 3600)
 
 
 if __name__ == "__main__":

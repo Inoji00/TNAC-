@@ -20,10 +20,14 @@ class AdminResetTests(unittest.TestCase):
 
     @patch.object(admin_reset, "validate_schema")
     @patch.object(admin_reset, "PostgresAuditWriter")
-    def test_unknown_or_ineligible_administrator_is_not_audited_as_success(self, writer, schema):
+    def test_unknown_or_ineligible_administrator_is_not_audited_as_success(
+        self, writer, schema
+    ):
         self.connection.execute.return_value.fetchone.return_value = None
         with self.assertRaises(PermissionError):
-            admin_reset.reset_admin(self.connection, self.tenant, self.user, self.password)
+            admin_reset.reset_admin(
+                self.connection, self.tenant, self.user, self.password
+            )
         writer.assert_not_called()
 
     @patch.object(admin_reset, "validate_schema")
@@ -37,9 +41,14 @@ class AdminResetTests(unittest.TestCase):
         self.assertTrue(PasswordHasher().verify(parameters[0], self.password))
         self.assertEqual(parameters[1:], (self.tenant, self.user))
         writer.return_value.append_in_transaction.assert_called_once_with(
-            self.connection, actor="local-root", source="local-cli",
-            action="admin.password.reset", target=str(self.user), result="success",
+            self.connection,
+            actor="local-root",
+            source="local-cli",
+            action="admin.password.reset",
+            target=str(self.user),
+            result="success",
         )
+
     @patch.object(admin_reset, "validate_schema")
     @patch.object(admin_reset, "PostgresAuditWriter")
     def test_enable_uses_installation_ids_and_transactional_audit(self, writer, schema):
@@ -47,10 +56,16 @@ class AdminResetTests(unittest.TestCase):
         admin_reset.enable_admin(self.connection, self.tenant, self.user)
         schema.assert_called_once_with(self.connection)
         self.connection.transaction.assert_called_once_with()
-        self.assertEqual(self.connection.execute.call_args.args[1], (self.tenant, self.user))
+        self.assertEqual(
+            self.connection.execute.call_args.args[1], (self.tenant, self.user)
+        )
         writer.return_value.append_in_transaction.assert_called_once_with(
-            self.connection, actor="local-root", source="local-cli",
-            action="admin.account.enable", target=str(self.user), result="success",
+            self.connection,
+            actor="local-root",
+            source="local-cli",
+            action="admin.account.enable",
+            target=str(self.user),
+            result="success",
         )
 
     @patch.object(admin_reset, "validate_schema")

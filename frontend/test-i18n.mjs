@@ -24,7 +24,7 @@ assert.match(rules,/Thêm quy tắc/);assert.match(rules,/show version/);assert.
 assert.match(render('vi',api.CaseEditor,{rows:[],onChange:noop,disabled:false}),/Ca kiểm thử chính sách/);
 assert.match(render('vi',api.EvidenceView,{version:'candidate',page:null,record:null,busy:false,onRefresh:noop,onOlder:noop,onInspect:noop,onClear:noop}),/Bằng chứng mô phỏng đã lưu/);
 const workspace=render('vi',api.Workspace,{children:null,inventory:null,onRefresh:noop,busy:false,mfaRequired:false,policyCount:0,onCreateIdentity:noop,onIdentityState:noop,devices:null,onLoadDevices:noop,onSaveDevice:noop});
-assert.match(workspace,/Tài nguyên mạng/);assert.match(workspace,/Quản trị hệ thống/);assert.match(workspace,/Tổng quan/);
+assert.match(workspace,/Thiết bị mạng/);assert.match(workspace,/Cài đặt hệ thống/);assert.match(workspace,/Tổng quan/);
 assert.ok(!workspace.includes('Bản đánh giá')&&!workspace.includes('Evaluation'));
 assert.match(render('vi',api.DeploymentPanel,{load:async()=>({state:'unknown',endpoints:[]})}),/Trạng thái triển khai/);
 assert.match(render('vi',api.AccountingPanel,{load:async()=>({items:[],next_before:null,scope:'accounting-only'})}),/Sự kiện accounting/);
@@ -41,7 +41,7 @@ for(const file of fs.readdirSync('src').filter(file=>file.endsWith('.tsx')&&file
   if(ts.isCallExpression(node)&&node.expression.getText(tree)==='t'&&node.arguments[0]&&ts.isStringLiteral(node.arguments[0])){
    const message=node.arguments[0].text;assert.ok(Object.hasOwn(api.vi,message),file+': missing translation '+message);count++;
   }
-  if(ts.isJsxText(node)){const value=node.text.replace(/\s+/g,' ').trim();if(/[A-Za-z]/.test(value))assert.ok(['i','TACACS','HTTPS','TCP / 49','TCP/49'].includes(value),file+': unlocalized JSX '+value);}
+  if(ts.isJsxText(node)){const value=node.text.replace(/\s+/g,' ').trim();if(/[A-Za-z]/.test(value))assert.ok(['i','TACACS','TNAC','HTTPS','TCP / 49','TCP/49'].includes(value),file+': unlocalized JSX '+value);}
   ts.forEachChild(node,visit);
  }visit(tree);
 }

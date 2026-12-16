@@ -16,7 +16,7 @@ import {RuleEditor,compileRules,type RuleDraft} from './rule-editor';
 import {CaseEditor,compileCases,compileSamples,type CaseDraft} from './case-editor';
 import {ImpactView,type Impact} from './impact-view';
 import {EvidenceView,type EvidencePage,type EvidenceRecord,type ReplayResult} from './evidence-view';
-import {Workspace,type Inventory} from './workspace';
+import {Workspace,type Inventory,type WebAccessProfile} from './workspace';
 import {type Devices} from './device-manager';
 import type {DashboardData} from './dashboard';
 import type {DeviceGroup,GroupActions} from './network-resources';
@@ -46,14 +46,10 @@ function Confirmation({action,version,onCancel,onConfirm}:{action:string;version
 function App() {
   const {t}=useI18n();
 
-  const [theme,setTheme]=useState<'dark'|'light'>(()=>localStorage.getItem('tnac-theme')==='light'?'light':'dark');
-  useEffect(()=>{
-    document.documentElement.dataset.theme=theme;
-    localStorage.setItem('tnac-theme',theme);
-  },[theme]);
   const [user,setUser]=useState<string|null>(null),[csrf,setCsrf]=useState<string|null>(null);
   const [deviceOperator,setDeviceOperator]=useState(false);
   const [deviceAaaLogs,setDeviceAaaLogs]=useState(false);
+  const [webAccess,setWebAccess]=useState<WebAccessProfile>(null);
   const [mfaRequired,setMfaRequired]=useState(true);
   const [sessionReady,setSessionReady]=useState(false);
   const [accountName,setAccountName]=useState('');
@@ -75,10 +71,10 @@ function App() {
   useEffect(()=>{if(user===null)setDevices(null);},[user]);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState('Checking session…'),[error,setError]=useState(false);
   useEffect(()=>{
-    if(!user||!actionFeedback(notice,error))return;
-    const timer=window.setTimeout(()=>setNotice(''),6000);
+    if(!notice)return;
+    const timer=window.setTimeout(()=>{setNotice('');setError(false);},2500);
     return ()=>window.clearTimeout(timer);
-  },[user,notice,error]);
+  },[notice,error]);
   const working=useRef(false);
   const policyPages=useCursorPages<number>();
   const evidencePages=useCursorPages<string>();
@@ -94,7 +90,7 @@ function App() {
   useEffect(()=>{setReplay(null);},[version,cases,storedReport]);
   useEffect(()=>{setEvidencePage(null);setStoredReport(null);},[version]);
   useEffect(()=>{setImpact(null);setEvidenceId(null);},[version,cases]);
-  function signedOut(){deviceScope.current++;setDevices(null);setInventory(null);setUser(null);setCsrf(null);setDeviceOperator(false);setDeviceAaaLogs(false);setPolicy(null);setImpact(null);setEvidenceId(null);setEvidencePage(null);setStoredReport(null);setPolicies({items:[],next_before:null});}
+  function signedOut(){deviceScope.current++;setDevices(null);setInventory(null);setUser(null);setCsrf(null);setDeviceOperator(false);setDeviceAaaLogs(false);setWebAccess(null);(globalThis as {__tnacWebAccess?:WebAccessProfile}).__tnacWebAccess=null;setPolicy(null);setImpact(null);setEvidenceId(null);setEvidencePage(null);setStoredReport(null);setPolicies({items:[],next_before:null});}
   async function api<T>(path:string,body?:unknown,key=csrf):Promise<T>{
     const headers:Record<string,string>={};
     if(body!==undefined){headers['Content-Type']='application/json';if(key)headers['X-CSRF-Token']=key;}
@@ -122,7 +118,7 @@ function App() {
   }
   async function inspectEvidence(id:string){setStoredReport(null);setStoredReport(await api<EvidenceRecord>(`/api/policies/${encodeURIComponent(version)}/simulation-records/${encodeURIComponent(id)}`));setNotice('Historical report loaded. It does not describe the current form inputs.');}
   async function replayEvidence(){setReplay(null);if(!storedReport)throw new Error('Open a stored report first.');setReplay(await api<ReplayResult>(`/api/policies/${encodeURIComponent(version)}/simulation-records/${encodeURIComponent(storedReport.report_id)}/verify`,{samples:compileSamples(cases)}));setNotice('Recorded-version replay completed. Provenance and signatures have not been verified.');}
-async function session(){const result=await api<{user_id:string;csrf_token:string;device_operator?:boolean;device_aaa_logs?:boolean}>('/api/session');setDeviceOperator(result.device_operator===true);setDeviceAaaLogs(result.device_aaa_logs===true);setUser(result.user_id);setCsrf(result.csrf_token);try{const data=await api<Inventory>('/api/inventory');setInventory(data);setAccountName(data.users.find(item=>item.id===result.user_id)?.username??'');}catch{setAccountName('');}if(!result.device_operator)await listPolicies();setNotice('Authenticated session.');}
+async function session(){const result=await api<{user_id:string;csrf_token:string;device_operator?:boolean;device_aaa_logs?:boolean;web_access?:WebAccessProfile}>('/api/session');setDeviceOperator(result.device_operator===true);setDeviceAaaLogs(result.device_aaa_logs===true);const wa=result.web_access??null;setWebAccess(wa);(globalThis as {__tnacWebAccess?:WebAccessProfile}).__tnacWebAccess=wa;setUser(result.user_id);setCsrf(result.csrf_token);try{const data=await api<Inventory>('/api/inventory');setInventory(data);setAccountName(data.users.find(item=>item.id===result.user_id)?.username??'');}catch{setAccountName('');}if(!result.device_operator&&(!wa||(wa.features||[]).includes('system.manage')))await listPolicies();setNotice('Authenticated session.');}
 useEffect(()=>{void work(async()=>{const options=await api<{mfa_required:boolean}>('/api/login-options');setMfaRequired(options.mfa_required!==false);try{await session();}catch(e){signedOut();if(e instanceof Error&&e.message==='authentication required'){setNotice('Sign in to manage this appliance.');return;}throw e;}}).finally(()=>setSessionReady(true));},[]);
   function login(event:FormEvent<HTMLFormElement>){event.preventDefault();const form=event.currentTarget;const values=Object.fromEntries(new FormData(form));void work(async()=>{try{await api('/api/login',values);await session();}finally{(form.elements.namedItem('password') as HTMLInputElement).value='';const code=form.elements.namedItem('code') as HTMLInputElement|null;if(code)code.value='';}});}
   function changePassword(event:FormEvent<HTMLFormElement>){event.preventDefault();const form=event.currentTarget;const values=Object.fromEntries(new FormData(form));if(values.new_password!==values.confirm_password){setNotice('New password confirmation does not match.');setError(true);form.reset();return;}void work(async()=>{try{await api('/api/password',{current_password:values.current_password,new_password:values.new_password});signedOut();setNotice('Password changed. Sign in again with your new password.');}finally{form.reset();}});}
@@ -131,14 +127,14 @@ useEffect(()=>{void work(async()=>{const options=await api<{mfa_required:boolean
   function action(name:string){if(!version){setNotice('Enter a policy version ID.');setError(true);return;}if(['approve','activate','rollback','discard'].includes(name)){setPending(name);return;}void work(()=>transition(name));}
   const policySelector=<label>{t('Policy version')}<select value={policies.items.some(item=>item.version_id===version)?version:''} disabled={busy} onChange={event=>{const id=event.target.value;if(id)void work(()=>loadPolicy(id));}}><option value="">{t('Choose a policy version')}</option>{policies.items.map(item=><option key={item.version_id} value={item.version_id}>{t('Revision')} {item.revision} · {t(item.state)}</option>)}</select></label>;
   if(!sessionReady)return <main className="session-loading" aria-busy="true"><span role="status">{t("Loading…")}</span></main>;
-return <><header className={user?"app-header":"login-header"}><span className="brand">TACACS<span>+</span></span><span>{t("Administration")}</span><LanguageSwitcher/><button type="button" className="secondary theme-toggle" onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{t(theme==='dark'?'Light mode':'Dark mode')}</button>{user&&<AccountMenu name={accountName||t("Account")} busy={busy} onProfile={()=>setProfileRequest(value=>value+1)} onSignOut={()=>void work(async()=>{await api('/api/logout',{});signedOut();setNotice('Signed out.');})}/>}</header><main className={user?"app-main":"login-page"}>
+return <><header className={user?"app-header":"login-header"}><span className="brand">TNAC<span>+</span></span><span>{t("Administration")}</span><LanguageSwitcher/>{user&&<AccountMenu name={accountName||t("Account")} busy={busy} onProfile={()=>setProfileRequest(value=>value+1)} onSignOut={()=>void work(async()=>{await api('/api/logout',{});signedOut();setNotice('Signed out.');})}/>}</header><main className={user?"app-main":"login-page"}>
     {!user&&<LoginStars/>}
 {!user?<div className="login-layout">
       <div className="login-art">
         <img src="/login-tnac.svg" width={1000} height={480} alt="TNAC+"/>
       </div>
       <section className="card" id="login-panel"><h2>{t("Sign in")}</h2><form onSubmit={login}><label>{t("Username")}<input autoCapitalize="none" spellCheck={false} placeholder={t("Enter username")} name="username" autoComplete="username" required maxLength={253}/></label><label>{t("Password")}<input placeholder={t("Enter password")} name="password" type="password" autoComplete="current-password" required maxLength={1024}/></label>{mfaRequired&&<><label>{t("MFA factor ID")}<input name="factor_id" placeholder={t("Enrolled factor UUID")} required/></label><label>{t("Authenticator code")}<input name="code" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required/></label></>}<button disabled={busy}>{busy?t("Signing in…"):t("Sign in")}</button></form></section></div>:<>
-    <Workspace currentUser={user} deviceOperator={deviceOperator} deviceAaaLogs={deviceAaaLogs} onRevealDevice={async (address,password)=>(await api<{secret:string}>('/api/devices/secret',{address,password},csrf)).secret} identityGroupActions={identityGroupActions} onDeleteDevice={async address=>{const scope=deviceScope.current;await api('/api/devices/delete',{address},csrf);if(scope===deviceScope.current)await refreshDevices('?'+new URLSearchParams({limit:String(PAGE_SIZE),search:devices?.search??'',status:devices?.status??'all',location_id:devices?.location_id??'',device_type_id:devices?.device_type_id??''}));setNotice('Action completed.');}} groupActions={groupActions} userActions={userActions} userRevision={userRevision} profileRequest={profileRequest} inventory={inventory} busy={busy} mfaRequired={mfaRequired} policyCount={policies.items.length} onRefresh={()=>void work(async()=>{setInventory(await api<Inventory>('/api/inventory'));setNotice('Local identity inventory loaded.');})}
+    <Workspace currentUser={user} deviceOperator={deviceOperator} deviceAaaLogs={deviceAaaLogs} webAccess={webAccess} onRevealDevice={async (address,password)=>(await api<{secret:string}>('/api/devices/secret',{address,password},csrf)).secret} identityGroupActions={identityGroupActions} onDeleteDevice={async address=>{const scope=deviceScope.current;await api('/api/devices/delete',{address},csrf);if(scope===deviceScope.current)await refreshDevices('?'+new URLSearchParams({limit:String(PAGE_SIZE),search:devices?.search??'',status:devices?.status??'all',location_id:devices?.location_id??'',device_type_id:devices?.device_type_id??''}));setNotice('Action completed.');}} groupActions={groupActions} userActions={userActions} userRevision={userRevision} profileRequest={profileRequest} inventory={inventory} busy={busy} mfaRequired={mfaRequired} policyCount={policies.items.length} onRefresh={()=>void work(async()=>{setInventory(await api<Inventory>('/api/inventory'));setNotice('Local identity inventory loaded.');})}
       loadLogs={(query,report)=>api<LogPage|LogReport>((report?'/api/reports?':'/api/logs?')+query)} loadAccounting={query=>api<AccountingPage>('/api/accounting?'+query)} loadDeployment={()=>api<Deployment>('/api/deployment')} loadDashboard={()=>api<DashboardData>('/api/dashboard')}
       devices={devices} onLoadDevices={async query=>{let result:Devices|undefined;await work(async()=>{result=await refreshDevices(query);setNotice('Managed device configuration loaded.');});return result;}}
       onSaveDevice={async payload=>{const scope=deviceScope.current;setError(false);try{await api('/api/devices',payload,csrf);}catch(error){setNotice('Unable to save device. Check fields and permissions.');setError(true);throw error;}if(scope===deviceScope.current)await refreshDevices('?'+new URLSearchParams({limit:String(PAGE_SIZE),search:devices?.search??'',status:devices?.status??'all',location_id:devices?.location_id??'',device_type_id:devices?.device_type_id??''}));setNotice('Saved to database. Runtime acknowledgement and switch connectivity have not been verified.');}}
@@ -151,7 +147,7 @@ return <><header className={user?"app-header":"login-header"}><span className="b
     <section data-page="policy-simulation" className="card"><h2 data-ui-key="Policy simulation">{t("Policy simulation")}</h2>{policySelector}<CaseEditor rows={cases} onChange={setCases} disabled={busy}/><p>{t("Compare the selected version with the active policy using the current test-case inputs. Expected results are ignored for simulation; no policy is activated.")}</p><div className="actions"><button disabled={busy||!version} onClick={()=>void work(async()=>{setImpact(null);setEvidenceId(null);setImpact(await api<Impact>(`/api/policies/${encodeURIComponent(version)}/simulate`,{samples:compileSamples(cases)}));setNotice('Read-only sampled comparison completed.');})}>{t("Compare with active policy")}</button><button className="secondary" disabled={busy||!version} onClick={()=>setPending('simulation-records')}>{t("Save simulation evidence")}</button></div><p className="hint">{t("Comparison is read-only. Saving requires policy.draft permission and records a fresh snapshot, sample digests and an audit event, not raw sample commands. Sampled evidence does not replace regression tests or independent approval.")}</p>{evidenceId&&<p>{t("Committed evidence ID:")} <code>{evidenceId}</code></p>}{impact&&<ImpactView impact={impact}/>}</section>
     <div data-page="policy-evidence"><section className="card">{policySelector}<a href="#/policy-workflow">{t("Policy workflow")}</a></section><EvidenceView version={version} page={evidencePage} record={storedReport} busy={busy} replay={replay} onReplay={()=>void work(()=>replayEvidence())} onRefresh={()=>void work(()=>loadEvidence())} pageNumber={evidencePages.page} lastPage={evidencePages.last} onPage={number=>void work(()=>loadEvidence(number,true))} onOlder={()=>{}} onInspect={id=>void work(()=>inspectEvidence(id))} onClear={()=>setStoredReport(null)}/></div>
     </Workspace></>}
-    <p id="message" hidden={!notice||!actionFeedback(notice,error)} className={(user?'ops-toast ':'')+(error?'error':'')} role="status" aria-live="polite">{t(actionFeedback(notice,error))}</p>
+    <p id="message" hidden={!notice||!actionFeedback(notice,error)} className={(user?'ops-toast ':'')+(error?'error':'')} role="status" aria-live="polite" onClick={()=>{setNotice('');setError(false);}} title={t('Click to dismiss')}>{t(actionFeedback(notice,error))}</p>
     {pending&&<Confirmation action={pending} version={pending==='discard'?`${t("Revision")} ${policies.items.find(item=>item.version_id===version)?.revision??version}`:version} onCancel={()=>setPending(null)} onConfirm={()=>{const name=pending;setPending(null);void work(()=>name==='simulation-records'?saveEvidence():transition(name));}}/>}
   </main></>;
 }

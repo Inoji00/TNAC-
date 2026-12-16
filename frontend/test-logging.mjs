@@ -49,7 +49,7 @@ for(const language of ['en','vi']){
  const html=render(module.exports.AccountingTable,{items:[account,{...account,id:'b',redacted:true,command:'NEVER-RENDER'}]},language);
  assert.ok(html.includes('&lt;script&gt;bad&lt;/script&gt;'));assert.ok(!html.includes('<script>'));assert.ok(!html.includes('NEVER-RENDER'));assert.ok(html.includes('42'));
  assert.doesNotMatch(html,/<(?:details|dialog|button)\b/);
- const form=render(module.exports.AccountingPanel,{load:async()=>({items:[],next_before:null,scope:'accounting-only'})},language);assert.match(form,/class="log-refresh-select"/);assert.equal((form.match(/<input/g)||[]).length,4);
+ const form=render(module.exports.AccountingPanel,{load:async()=>({items:[],next_before:null,scope:'accounting-only'})},language);assert.match(form,/class="log-refresh-select"/);assert.equal((form.match(/<input/g)||[]).length,5);
 }
 assert.ok(!module.exports.accountingCsv([{...account,redacted:true,command:'NEVER-EXPORT'}]).includes('NEVER-EXPORT'));
 assert.match(module.exports.accountingCsv([{...account,command:'=FORMULA'}]),/"'=FORMULA"/);

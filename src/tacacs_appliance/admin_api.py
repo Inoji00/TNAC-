@@ -320,7 +320,12 @@ class AdminApi:
                     return respond("403 Forbidden", {"error": "permission denied"})
                 if environ.get("QUERY_STRING", ""):
                     return respond("400 Bad Request", {"error": "unexpected query"})
-                if self._device_operator is not None and self._device_operator(user_id):
+                allowed_inv, _, _, _ = self._web_gate(
+                    user_id, "identity.view", "device_access.view"
+                )
+                if not allowed_inv or (
+                    self._device_operator is not None and self._device_operator(user_id)
+                ):
                     return respond("200 OK", self._inventory.read(only_user=user_id))
                 return respond("200 OK", self._inventory.read())
             if (
@@ -582,7 +587,7 @@ class AdminApi:
             if method == "GET"
             else ("system.manage",)
         )
-        allowed_web, _, _, _ = self._web_gate(user_id, *req)
+        allowed_web, _, _, allowed_ips = self._web_gate(user_id, *req)
         if not allowed_web or not self._permissions(user_id, "users.manage"):
             return respond("403 Forbidden", {"error": "permission denied"})
         if environ.get("QUERY_STRING"):
@@ -594,7 +599,18 @@ class AdminApi:
         )
 
         if method == "GET":
-            return respond("200 OK", {"profiles": read_profiles()})
+            profiles = read_profiles()
+            if allowed_ips is not None:
+                if isinstance(profiles, dict):
+                    profiles = {k: v for k, v in profiles.items() if k in allowed_ips}
+                elif isinstance(profiles, list):
+                    profiles = [
+                        item
+                        for item in profiles
+                        if isinstance(item, dict)
+                        and item.get("source_ip") in allowed_ips
+                    ]
+            return respond("200 OK", {"profiles": profiles})
         if method != "POST":
             return respond("405 Method Not Allowed", {"error": "method not allowed"})
         try:
@@ -672,7 +688,7 @@ class AdminApi:
             )
 
     def _handle_logs(self, environ, path, user_id, respond):
-        allowed_web, _, _, allowed_ips = self._web_gate(
+        allowed_web, profile, _, allowed_ips = self._web_gate(
             user_id, "logs.aaa.view", "logs.audit.view"
         )
         if not allowed_web or not (
@@ -707,6 +723,21 @@ class AdminApi:
             } or any(len(v) != 1 for v in fields.values()):
                 raise ValueError()
             values = {key: items[0] for key, items in fields.items()}
+            if profile is not None:
+                has_aaa = profile.has("logs.aaa.view")
+                has_audit = profile.has("logs.audit.view")
+                req_kind = values.get("kind", "all")
+                if req_kind == "activity":
+                    if not has_audit:
+                        return respond("403 Forbidden", {"error": "permission denied"})
+                elif req_kind in ("aaa", "issues"):
+                    if not has_aaa:
+                        return respond("403 Forbidden", {"error": "permission denied"})
+                elif req_kind == "all":
+                    if has_aaa and not has_audit:
+                        values["kind"] = "aaa"
+                    elif has_audit and not has_aaa:
+                        values["kind"] = "activity"
             if "limit" in values:
                 if (
                     not values["limit"].isascii()
@@ -869,13 +900,22 @@ class AdminApi:
                     ):
                         raise ValueError()
                     values["limit"] = int(values["limit"])
-                result = self._devices.list_devices(actor=user_id, **values)
                 if allowed_ips is not None:
-                    result["devices"] = [
-                        item
-                        for item in result.get("devices", [])
-                        if item.get("address") in allowed_ips
-                    ]
+                    try:
+                        result = self._devices.list_devices(
+                            actor=user_id, allowed_addresses=allowed_ips, **values
+                        )
+                    except TypeError:
+                        result = self._devices.list_devices(actor=user_id, **values)
+                        result["devices"] = [
+                            item
+                            for item in result.get("devices", [])
+                            if item.get("address") in allowed_ips
+                        ]
+                        result["next_after"] = None
+                        result["truncated"] = False
+                else:
+                    result = self._devices.list_devices(actor=user_id, **values)
                 return respond("200 OK", result)
             except PermissionError:
                 return respond("403 Forbidden", {"error": "permission denied"})
@@ -952,6 +992,8 @@ class AdminApi:
                 if profile is not None:
                     op = payload.get("operation") if isinstance(payload, dict) else None
                     if profile.is_scoped:
+                        import ipaddress
+
                         target_id = (
                             payload.get("id") if isinstance(payload, dict) else None
                         )
@@ -959,6 +1001,28 @@ class AdminApi:
                             profile.device_group_ids
                         ):
                             raise PermissionError("permission denied")
+                        allowed_set = allowed_ips or set()
+                        if op in ("add_device", "remove_device"):
+                            raw_addr = (
+                                payload.get("address")
+                                if isinstance(payload, dict)
+                                else None
+                            )
+                            if (
+                                not isinstance(raw_addr, str)
+                                or str(ipaddress.IPv4Address(raw_addr.strip()))
+                                not in allowed_set
+                            ):
+                                raise PermissionError("permission denied")
+                        if isinstance(payload, dict) and "device_addresses" in payload:
+                            addrs = payload.get("device_addresses")
+                            if not isinstance(addrs, list) or any(
+                                not isinstance(a, str)
+                                or str(ipaddress.IPv4Address(a.strip()))
+                                not in allowed_set
+                                for a in addrs
+                            ):
+                                raise PermissionError("permission denied")
                     if op == "reveal" and not profile.has("network.manage"):
                         raise PermissionError("permission denied")
                 if (
@@ -976,6 +1040,8 @@ class AdminApi:
                         user_id, payload, self._device_audit
                     ),
                 )
+            if profile is not None and not profile.has("network.manage"):
+                raise PermissionError("permission denied")
             if profile is not None and profile.is_scoped:
                 addr = payload.get("address") if isinstance(payload, dict) else None
                 if addr not in (allowed_ips or set()):
@@ -1038,7 +1104,12 @@ class AdminApi:
             IdentityNameUnavailable,
         )
 
-        allowed_web, _, _, _ = self._web_gate(user_id, "identity.manage")
+        req_feature = (
+            "system.manage"
+            if path == "/api/identities/console-access"
+            else "identity.manage"
+        )
+        allowed_web, _, _, _ = self._web_gate(user_id, req_feature)
         if not allowed_web or not self._permissions(user_id, "users.manage"):
             return respond("403 Forbidden", {"error": "permission denied"})
         try:
@@ -1162,21 +1233,28 @@ class AdminApi:
                     raise ValueError("invalid pagination")
                 values[name] = int(value)
             req = ("logs.audit.view",) if path == "/api/audit" else ("system.manage",)
-            allowed_web, _, _, _ = self._web_gate(user_id, *req)
+            allowed_web, _, _, allowed_ips = self._web_gate(user_id, *req)
             if not allowed_web:
                 return respond("403 Forbidden", {"error": "permission denied"})
-            read = (
-                self._audit.list_events
-                if path == "/api/audit"
-                else self._policies.list_versions
-            )
-            return respond("200 OK", read(user_id, **values))
+            if path == "/api/audit":
+                if allowed_ips is not None:
+                    return respond(
+                        "200 OK",
+                        self._audit.list_events(
+                            user_id, allowed_addresses=allowed_ips, **values
+                        ),
+                    )
+                return respond("200 OK", self._audit.list_events(user_id, **values))
+            return respond("200 OK", self._policies.list_versions(user_id, **values))
         except PermissionError:
             return respond("403 Forbidden", {"error": "permission denied"})
         except ValueError:
             return respond("400 Bad Request", {"error": "invalid pagination"})
 
     def _handle_simulation_reports(self, environ, path, user_id, respond):
+        allowed_web, _, _, _ = self._web_gate(user_id, "system.manage")
+        if not allowed_web:
+            return respond("403 Forbidden", {"error": "permission denied"})
         parts = path.split("/")
         if len(parts) in (5, 6) and parts[4] == "simulation-records":
             from urllib.parse import parse_qs
@@ -1224,6 +1302,9 @@ class AdminApi:
                 return respond("400 Bad Request", {"error": "invalid evidence request"})
 
     def _get_policy(self, environ, path, user_id, respond):
+        allowed_web, _, _, _ = self._web_gate(user_id, "system.manage")
+        if not allowed_web:
+            return respond("403 Forbidden", {"error": "permission denied"})
         parts = path.split("/")
         if len(parts) != 4:
             return respond("404 Not Found", {"error": "not found"})
@@ -1238,6 +1319,9 @@ class AdminApi:
             return respond("400 Bad Request", {"error": "invalid policy request"})
 
     def _handle_policies(self, environ, path, user_id, respond):
+        allowed_web, _, _, _ = self._web_gate(user_id, "system.manage")
+        if not allowed_web:
+            return respond("403 Forbidden", {"error": "permission denied"})
         if environ.get("CONTENT_TYPE") != "application/json":
             return respond("415 Unsupported Media Type", {"error": "JSON required"})
         try:
@@ -1324,7 +1408,9 @@ class AdminApi:
                         user_id, "console.read"
                     ):
                         return respond("403 Forbidden", {"error": "permission denied"})
-                    can_manage = profile is None or profile.has("network.manage")
+                    can_manage = profile is None or (
+                        profile.has("network.manage") and not profile.is_scoped
+                    )
                     return respond(
                         "200 OK",
                         self._config_backups.get_settings(
@@ -1332,11 +1418,23 @@ class AdminApi:
                         ),
                     )
                 if method == "POST":
-                    allowed_web, _, _, _ = self._web_gate(user_id, "network.manage")
-                    if not allowed_web or not self._permissions(
-                        user_id, "console.read"
+                    allowed_web, profile, _, _ = self._web_gate(
+                        user_id, "network.manage"
+                    )
+                    if (
+                        not allowed_web
+                        or (profile is not None and profile.is_scoped)
+                        or not self._permissions(user_id, "console.read")
                     ):
                         return respond("403 Forbidden", {"error": "permission denied"})
+                    if environ.get("CONTENT_TYPE") != "application/json":
+                        return respond(
+                            "415 Unsupported Media Type", {"error": "JSON required"}
+                        )
+                    if not self._device_write_limiter.allow(user_id):
+                        return respond(
+                            "429 Too Many Requests", {"error": "retry later"}
+                        )
                     payload = _read_json(environ, 8192)
                     return respond(
                         "200 OK",
@@ -1352,7 +1450,9 @@ class AdminApi:
                 )
                 if not allowed_web or not self._permissions(user_id, "console.read"):
                     return respond("403 Forbidden", {"error": "permission denied"})
-                can_manage = profile is None or profile.has("network.manage")
+                can_manage = profile is None or (
+                    profile.has("network.manage") and not profile.is_scoped
+                )
                 extra = {"include_credentials_meta": False} if not can_manage else {}
                 return respond(
                     "200 OK",
@@ -1401,10 +1501,29 @@ class AdminApi:
                 )
                 if not allowed_web or not self._permissions(user_id, "console.read"):
                     return respond("403 Forbidden", {"error": "permission denied"})
+                if environ.get("CONTENT_TYPE") != "application/json":
+                    return respond(
+                        "415 Unsupported Media Type", {"error": "JSON required"}
+                    )
+                if not self._device_write_limiter.allow(user_id):
+                    return respond("429 Too Many Requests", {"error": "retry later"})
                 payload = _read_json(environ, 4096)
                 if not isinstance(payload, dict):
                     raise ValueError("invalid backup trigger")
                 if payload.get("all"):
+                    start_async = getattr(
+                        self._config_backups, "start_backup_all_async", None
+                    )
+                    if callable(start_async):
+                        return respond(
+                            "202 Accepted",
+                            start_async(
+                                trigger_source="manual",
+                                triggered_by="admin",
+                                actor=user_id,
+                                allowed_addresses=allowed_addrs,
+                            ),
+                        )
                     return respond(
                         "200 OK",
                         self._config_backups.backup_all(
@@ -1445,6 +1564,12 @@ class AdminApi:
                             device, allowed_addresses=allowed_addrs
                         ),
                     )
+                if environ.get("CONTENT_TYPE") != "application/json":
+                    return respond(
+                        "415 Unsupported Media Type", {"error": "JSON required"}
+                    )
+                if not self._device_write_limiter.allow(user_id):
+                    return respond("429 Too Many Requests", {"error": "retry later"})
                 payload = _read_json(environ, 1024)
                 if not isinstance(payload, dict) or payload.get("action") != "reset":
                     raise ValueError("invalid host key action")

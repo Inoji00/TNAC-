@@ -1,62 +1,72 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
+import {createRequire} from 'node:module';
 import ts from 'typescript';
 import * as React from 'react';
-import * as runtime from 'react/jsx-runtime';
+import * as jsxRuntime from 'react/jsx-runtime';
 import {renderToStaticMarkup} from 'react-dom/server';
 
 const root = path.resolve(import.meta.dirname, '../..');
+const frontendSrc = path.join(root, 'frontend/src');
 const bundle = fs.readFileSync(path.join(root, 'src/tacacs_appliance/console/console.js'), 'utf8');
-const syntax = ts.createSourceFile('console.js', bundle, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-const functions = new Map();
-function visit(node) {
-  if (ts.isFunctionDeclaration(node) && node.name) functions.set(node.name.text, node.getText(syntax));
-  ts.forEachChild(node, visit);
-}
-visit(syntax);
-const helpers = {URLSearchParams};
-vm.createContext(helpers);
-for (const name of ['inventoryStatus', 'inventoryDeviceQuery', 'inventoryTileHint']) {
-  assert.ok(functions.has(name), `Missing packaged helper: ${name}`);
-  vm.runInContext(functions.get(name), helpers);
-}
-assert.equal(helpers.inventoryStatus('#/users?status=locked', 'users'), 'locked');
-assert.equal(helpers.inventoryStatus('#/users?status=enabled', 'users'), 'all');
-assert.equal(helpers.inventoryStatus('#/devices?status=enabled', 'devices'), 'enabled');
-assert.equal(helpers.inventoryDeviceQuery('#/devices?status=enabled'), '?status=enabled');
-assert.equal(helpers.inventoryDeviceQuery('#/devices'), undefined);
-assert.equal(helpers.inventoryStatus('#/users', 'users'), 'all');
-assert.equal(helpers.inventoryTileHint('locked', 'vi', ''), 'Xem tài khoản bị khóa');
-assert.equal(helpers.inventoryTileHint('enabled', 'en', ''), 'View enabled switches');
 
+function loadTsModule(filename, deps = {}) {
+  const code = fs.readFileSync(path.join(frontendSrc, filename), 'utf8');
+  const {outputText} = ts.transpileModule(code, {
+    fileName: filename,
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+      esModuleInterop: true,
+    },
+  });
+  const mod = {exports: {}};
+  const localRequire = createRequire(import.meta.url);
+  const customRequire = (spec) => (Object.hasOwn(deps, spec) ? deps[spec] : localRequire(spec));
+  new Function('module', 'exports', 'require', outputText)(mod, mod.exports, customRequire);
+  return mod.exports;
+}
 
-const resolve = new Function('vu', `return (${functions.get('mr')})`)([{id:'users'}, {id:'devices'}, {id:'overview'}]);
-assert.equal(resolve('#/users?status=locked'), 'users');
-assert.equal(resolve('#/devices?status=enabled'), 'devices');
-assert.equal(resolve('#/invalid?status=locked'), 'overview');
+const nav = loadTsModule('navigation.ts');
+assert.equal(nav.resolvePage('#/users?status=locked'), 'users');
+assert.equal(nav.resolvePage('#/devices?status=enabled'), 'devices');
+assert.equal(nav.resolvePage('#/invalid?status=locked'), 'overview');
+assert.equal(nav.resolvePage('#/device-syslog'), 'device-syslog');
+assert.equal(nav.resolvePage('#/config-backups'), 'config-backups');
+assert.equal(nav.resolvePage('#/documentation'), 'documentation');
 
 const users = [
-  {id:'1', username:'locked-user', locked:true, enabled:true, editable:true, groups:[]},
-  {id:'2', username:'active-user', locked:false, enabled:true, editable:true, groups:[]},
+  {id: '1', username: 'locked-user', locked: true, enabled: true, editable: true, groups: []},
+  {id: '2', username: 'active-user', locked: false, enabled: true, editable: true, groups: []},
 ];
-const hooks = {...React, useState(initial) {
-  return React.useState(Array.isArray(initial) && initial.length === 0 ? users : initial);
-}};
-function renderUsers(hash) {
-  const component = new Function('at','R','F','re','ob','window','inventoryStatus',
-    `return (${functions.get('Hp')})`)(hooks, runtime, () => ({t:value=>value}), () => null,
-    () => React.createElement('td'), {location:{hash}}, helpers.inventoryStatus);
-  return renderToStaticMarkup(React.createElement(component, {actions:{list:async()=>({users,next_after:null})}}));
-}
-const locked = renderUsers('#/users?status=locked');
-assert.match(locked, /locked-user/);
-assert.match(locked, /active-user/);
-assert.match(locked, /<h2>Local users/);
-assert.doesNotMatch(locked, /<select|Search users|Command policy \(optional\)/);
-const all = renderUsers('#/users');
-assert.match(all, /locked-user/);
-assert.match(all, /active-user/);
+const hooksReact = {
+  ...React,
+  useState(initial) {
+    return React.useState(Array.isArray(initial) && initial.length === 0 ? users : initial);
+  },
+};
+const {UserDirectory} = loadTsModule('user-directory.tsx', {
+  react: hooksReact,
+  'react/jsx-runtime': jsxRuntime,
+  './pagination': {PagedTable: ({children}) => React.createElement('table', null, children)},
+  './i18n': {useI18n: () => ({t: (value) => value})},
+  './info-tip': {InfoTip: () => null},
+  './group-name-input': {GroupNameInput: () => null},
+  './device-group-model': {groupPath: () => ''},
+});
+
+const html = renderToStaticMarkup(
+  React.createElement(UserDirectory, {
+    actions: {list: async () => ({users, next_after: null})},
+  }),
+);
+assert.match(html, /locked-user/);
+assert.match(html, /active-user/);
+assert.match(html, /<h2>Local users/);
+assert.doesNotMatch(html, /<select|Search users|Command policy \(optional\)/);
 assert.doesNotMatch(bundle, /window\.location\.hash="\/users\?status=locked"/);
+assert.ok(bundle.includes('TnacUserWebAccessCell'), 'Shipped console.js mounts TnacUserWebAccessCell');
+
 console.log('PASS: Users retains locked and enabled accounts from dashboard and legacy links; no filter controls');

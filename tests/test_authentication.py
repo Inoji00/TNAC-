@@ -1,10 +1,23 @@
 import unittest
 
-from tacacs_appliance.authentication import AuthenticationLimits, AuthenticationPacketError, AuthenticationReply, encode_authentication_reply, parse_authentication_continue, parse_authentication_start
+from tacacs_appliance.authentication import (
+    AuthenticationLimits,
+    AuthenticationPacketError,
+    AuthenticationReply,
+    encode_authentication_reply,
+    parse_authentication_continue,
+    parse_authentication_start,
+)
 
 
 def start_body(user=b"alice", port=b"vty0", remote=b"10.0.0.8", data=b""):
-    return bytes((1, 15, 1, 1, len(user), len(port), len(remote), len(data))) + user + port + remote + data
+    return (
+        bytes((1, 15, 1, 1, len(user), len(port), len(remote), len(data)))
+        + user
+        + port
+        + remote
+        + data
+    )
 
 
 class AuthenticationStartTests(unittest.TestCase):
@@ -25,14 +38,18 @@ class AuthenticationStartTests(unittest.TestCase):
         with self.assertRaises(AuthenticationPacketError):
             parse_authentication_start(start_body(user=b"alice\nadmin"))
         with self.assertRaises(AuthenticationPacketError):
-            parse_authentication_start(start_body(user=b"a" * 20), AuthenticationLimits(max_username_bytes=16))
+            parse_authentication_start(
+                start_body(user=b"a" * 20), AuthenticationLimits(max_username_bytes=16)
+            )
 
     def test_continue_and_reply_encoding(self):
         body = b"\x00\x06\x00\x02\x00secret\x01\x02"
         result = parse_authentication_continue(body)
         self.assertEqual(result.user_message, "secret")
         self.assertEqual(result.user_data, b"\x01\x02")
-        encoded = encode_authentication_reply(AuthenticationReply(status=1, server_message="ok"))
+        encoded = encode_authentication_reply(
+            AuthenticationReply(status=1, server_message="ok")
+        )
         self.assertEqual(encoded, b"\x01\x00\x00\x02\x00\x00ok")
 
     def test_rejects_invalid_continue_lengths(self):

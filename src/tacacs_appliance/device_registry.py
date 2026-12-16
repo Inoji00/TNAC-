@@ -132,6 +132,7 @@ class DeviceRegistry(DeviceSecretProvider):
         actor=None,
         location_id="",
         device_type_id="",
+        allowed_addresses=None,
     ):
         if (
             not isinstance(search, str)
@@ -165,6 +166,23 @@ class DeviceRegistry(DeviceSecretProvider):
         if cursor:
             clauses.append("address>%s::inet")
             values.append(cursor)
+        if allowed_addresses is not None:
+            addr_list = sorted(allowed_addresses)
+            if not addr_list:
+                return {
+                    "devices": [],
+                    "access": None,
+                    "next_after": None,
+                    "search": search,
+                    "status": status,
+                    "location_id": location_id,
+                    "device_type_id": device_type_id,
+                    "truncated": False,
+                    "application": "runtime observation records source admission only; verify authentication, authorization and accounting separately",
+                    "transport": "TCP/49; host port publishing is operator-managed",
+                }
+            clauses.append("host(address) = ANY(%s)")
+            values.append(addr_list)
         with self.pool.connection() as connection:
             scope = None
             if actor is not None:

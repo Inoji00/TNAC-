@@ -1,7 +1,9 @@
 import unittest
 
 from tacacs_appliance.accounting_packet import (
-    AccountingPacketError, encode_accounting_reply, parse_accounting_request,
+    AccountingPacketError,
+    encode_accounting_reply,
+    parse_accounting_request,
 )
 
 

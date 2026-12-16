@@ -5087,3 +5087,36 @@ dialog.connection-guide::backdrop {
 }
 .tnac-doc-tag.bad { background: var(--neu-danger-bg, rgba(220,38,38,0.12)); color: var(--neu-danger, #DC2626); }
 .tnac-doc-tag.warn { background: var(--neu-warn-bg); color: var(--neu-warn); }
+
+
+/* Profile, Account Label, and Activity Log layout rules synced with frontend/src */
+.workspace .profile-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start}
+.profile-column{display:grid;gap:16px;min-width:0}
+.workspace .profile-card{padding:0;margin:0;min-width:0}
+.profile-card h2{font-size:15px;margin:0;padding:14px 18px;border-bottom:1px solid var(--line,#dbe5ef)}
+.profile-card-body{padding:16px 18px}
+.profile-card-body p{margin:0;color:var(--muted,#52677c)}
+.profile-card-body form{max-width:440px}
+.profile-card-body form p{margin-bottom:14px}
+.profile-card-body .language-picker{display:grid;gap:6px;justify-content:stretch;margin:0}
+.profile-card-body .language-picker select{margin:0;width:100%}
+.profile-identity{display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
+.profile-identity .account-avatar{width:42px;height:42px;flex:none}
+.profile-facts{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin:16px 0 0;font-size:13px}
+.profile-facts dt{color:var(--muted,#52677c)}
+.profile-facts dd{margin:0;text-align:end}
+.account-label{min-width:0;text-align:start}
+.account-label :is(.account-name,small),.profile-identity small{display:block}
+.account-label small,.profile-identity small{color:var(--muted,#52677c);font-size:11px}
+.activity-log-layout{display:grid;grid-template-columns:minmax(0,2.5fr) minmax(215px,1fr);gap:18px;align-items:start}
+.activity-log-results{min-width:0}
+.activity-log-layout h3{margin:0 0 12px;font-size:16px}
+.activity-log-layout dl{margin:0}
+.activity-log-layout dt{color:var(--muted)}
+.activity-log-layout dd{margin:3px 0 11px;overflow-wrap:anywhere}
+.activity-log-layout dd:last-child{margin-bottom:0}
+.activity-log-results .activity-log-meta{margin-bottom:14px}
+.activity-log-configuration{min-width:0;padding:20px;border:1px solid var(--line);border-radius:10px;background:var(--panel,#fff)}
+.audit-log-table .audit-log-result{text-align:end}
+@media(max-width:1020px){.activity-log-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:780px){.workspace .profile-grid{grid-template-columns:minmax(0,1fr)}}

@@ -1,5 +1,6 @@
+import * as React from 'react';
 import {vietnamTime} from './audit-time';
-import {jsx,jsxs} from 'react/jsx-runtime';
+import {jsx,jsxs,Fragment} from 'react/jsx-runtime';
 import {useEffect,useRef,useState} from 'react';
 import {useI18n} from './i18n';
 import type {Deployment} from './operations';
@@ -47,6 +48,10 @@ export function Dashboard({load,loadDeployment,navigate}:{load:()=>Promise<Dashb
 }
 export function DashboardView({data,deployment,error,busy,navigate}:{data:DashboardData|null;deployment:Deployment|null;error:boolean;busy:boolean;navigate:(area:Area)=>void}){
   const {t,language}=useI18n();
+  const overviewAddon=(globalThis as {TnacOverviewDashboard?:React.ComponentType<Record<string,unknown>>}).TnacOverviewDashboard;
+  if(overviewAddon){
+    return jsx(overviewAddon,{data,deployment,error,busy,navigate,hooks:React,jsx,jsxs,Fragment,t,language,formatTime:vietnamTime});
+  }
   const end=new Date(data?.observed_at??Date.now());
   end.setUTCMinutes(0,0,0);
   const hours=Array.from({length:24},(_,index)=>{

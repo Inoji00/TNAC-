@@ -14,7 +14,7 @@ const initial=render({initialView:'create'});
 assert.match(initial,/Add device/);
 assert.match(initial,/device-editor-grid/);
 assert.doesNotMatch(initial,/ops-editor-tabs|data-device-tab/);
-assert.match(initial,/type="password"[^>]*required=""/);
+assert.match(initial,/type="password"[^>]*minLength="14"[^>]*name="secret"/);
 assert.ok(!/<input[^>]*name="enabled"[^>]*checked/.test(initial));
 assert.match(initial,/name="access_mappings" value="\[\]"/);
 assert.ok(!initial.includes('Check host bindings before connecting a real switch'));

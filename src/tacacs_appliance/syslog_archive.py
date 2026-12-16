@@ -127,6 +127,18 @@ def refresh_archives(db, root, cursor, now, retention):
                 affected.add((directory.name, day))
     for source, day in sorted(affected):
         write_day(db, root / source, source, day, cutoff, high_id)
+    for directory in root.iterdir():
+        if (
+            directory.is_symlink()
+            or not directory.is_dir()
+            or not valid_source(directory.name)
+        ):
+            continue
+        try:
+            if not any(directory.iterdir()):
+                directory.rmdir()
+        except OSError:
+            pass
     return high_id
 
 

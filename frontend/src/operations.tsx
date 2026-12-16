@@ -43,7 +43,7 @@ export function AccountingTable({items}:{items:AccountingEvent[]}){
 }
 export function accountingCsv(items:AccountingEvent[]){return [['Timestamp (UTC+07:00)','Timestamp (original ISO)','Username','Source IP','Event type','Command','Privilege','Task ID','TACACS session','Action'],...items.map(item=>[vietnamIso(item.timestamp),item.timestamp,item.username,item.device,item.kind??'other',item.redacted?'[redacted]':item.command??'',String(item.privilege??''),item.task_id??'',item.session,item.action])].map(row=>row.map(csvCell).join(',')).join('\r\n');}
 export function AccountingPanel({load}:{load:(query:string)=>Promise<AccountingPage>}){
-  const {t}=useI18n(),[filters,setFilters]=useState({username:'',device:'',action:'',since:'',until:''}),[page,setPage]=useState<AccountingPage|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[updated,setUpdated]=useState('');
+  const {t}=useI18n(),[filters,setFilters]=useState({username:'',device:'',session:'',action:'',since:'',until:''}),[page,setPage]=useState<AccountingPage|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[updated,setUpdated]=useState('');
   const [pageSize,setPageSize]=useState(20);
   const pages=useCursorPages<string>();
   const loader=useRef(load);loader.current=load;const generation=useRef(0),inFlight=useRef(false);
@@ -57,6 +57,7 @@ export function AccountingPanel({load}:{load:(query:string)=>Promise<AccountingP
       <div className="form-columns">
         <label>{t('Username')}<input value={filters.username} maxLength={253} disabled={busy} onChange={event=>change('username',event.target.value)}/></label>
         <label>{t('Source IPv4')}<input value={filters.device} maxLength={15} disabled={busy} onChange={event=>change('device',event.target.value)}/></label>
+        <label>{t('Session ID')}<input value={filters.session} maxLength={16} disabled={busy} onChange={event=>change('session',event.target.value)}/></label>
         <label>{t('Action')}<select value={filters.action} disabled={busy} onChange={event=>change('action',event.target.value)}><option value="">{t('All actions')}</option>{['start','stop','watchdog'].map(value=><option key={value} value={value}>{t(value)}</option>)}</select></label>
         {(['since','until'] as const).map(key=><label key={key}>{t(key==='since'?'From (UTC+07:00)':'To (UTC+07:00)')}
           <input type="datetime-local" value={filters[key]} disabled={busy} onChange={event=>change(key,event.target.value)}/></label>)}

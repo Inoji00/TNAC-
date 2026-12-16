@@ -1,4 +1,5 @@
 """Authentication flow exercised over a real loopback TCP connection."""
+
 import socket
 import struct
 import threading
@@ -27,9 +28,17 @@ def read_exact(client, size):
 class AuthenticationSocketTests(unittest.TestCase):
     def test_start_and_password_continue_over_tcp(self):
         secret = b"z" * 14
-        service = AuthenticationService(LocalProvider({"alice": LocalUser("alice", PasswordHasher().hash("good"))}))
-        template = TacacsAuthenticationHandler(StaticDeviceSecretProvider({"127.0.0.1": secret}), service)
-        listener = TacacsListener(ListenerConfig(host="127.0.0.1", port=0, allowed_sources=("127.0.0.1/32",)), template, handler_factory=template.new_connection)
+        service = AuthenticationService(
+            LocalProvider({"alice": LocalUser("alice", PasswordHasher().hash("good"))})
+        )
+        template = TacacsAuthenticationHandler(
+            StaticDeviceSecretProvider({"127.0.0.1": secret}), service
+        )
+        listener = TacacsListener(
+            ListenerConfig(host="127.0.0.1", port=0, allowed_sources=("127.0.0.1/32",)),
+            template,
+            handler_factory=template.new_connection,
+        )
         listener.start()
         thread = threading.Thread(target=listener.serve_forever)
         thread.start()
@@ -39,8 +48,10 @@ class AuthenticationSocketTests(unittest.TestCase):
                     (1, bytes((1, 15, 1, 1, 5, 0, 0, 0)) + b"alice", 5),
                     (3, b"\x00\x04\x00\x00\x00good", 1),
                 ):
-                    request = Frame(Header(0xc0, 1, sequence, 0, 123, len(body)), body)
-                    wire = struct.pack("!BBBBII", 0xc0, 1, sequence, 0, 123, len(body)) + xor_body(request, secret)
+                    request = Frame(Header(0xC0, 1, sequence, 0, 123, len(body)), body)
+                    wire = struct.pack(
+                        "!BBBBII", 0xC0, 1, sequence, 0, 123, len(body)
+                    ) + xor_body(request, secret)
                     client.sendall(wire)
                     raw_header = read_exact(client, 12)
                     header = Header.parse(raw_header, Limits())
@@ -55,11 +66,15 @@ class AuthenticationSocketTests(unittest.TestCase):
 
     def test_getuser_exchange_and_out_of_order_continue(self):
         ip, secret = "127.0.0.1", b"z" * 14
-        provider = LocalProvider({"alice": LocalUser("alice", PasswordHasher().hash("good"))})
-        handler = TacacsAuthenticationHandler(StaticDeviceSecretProvider({ip: secret}), AuthenticationService(provider))
+        provider = LocalProvider(
+            {"alice": LocalUser("alice", PasswordHasher().hash("good"))}
+        )
+        handler = TacacsAuthenticationHandler(
+            StaticDeviceSecretProvider({ip: secret}), AuthenticationService(provider)
+        )
 
         def send(sequence, body):
-            header = Header(0xc0, 1, sequence, 0, 123, len(body))
+            header = Header(0xC0, 1, sequence, 0, 123, len(body))
             return handler(ip, Frame(header, xor_body(Frame(header, body), secret)))
 
         password = b"\x00\x04\x00\x00\x00good"
@@ -74,7 +89,9 @@ class AuthenticationSocketTests(unittest.TestCase):
                 self.assertIsNone(handler.remote_address)
             reply = parse_frame(send(sequence, body))
             self.assertEqual(reply.header.sequence, sequence + 1)
-            self.assertEqual(xor_body(reply, secret)[:2], bytes((status, int(status == 5))))
+            self.assertEqual(
+                xor_body(reply, secret)[:2], bytes((status, int(status == 5)))
+            )
             self.assertEqual(handler.attempted_username, username)
             self.assertEqual(handler.remote_address, address.decode())
         self.assertIsNone(send(5, password))

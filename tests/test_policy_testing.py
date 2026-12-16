@@ -1,9 +1,31 @@
 import unittest
 from tacacs_appliance.policy_testing import run_policy_tests
 
-RULES = [dict(rule_id="show", groups=["ops"], device_ids=["router"], command_prefix="show", decision="allow")]
-CASES = [dict(subject="u", device_id="router", command="show version", groups=["ops"], expected="allow"),
-         dict(subject="u", device_id="router", command="reload", groups=["ops"], expected="deny")]
+RULES = [
+    dict(
+        rule_id="show",
+        groups=["ops"],
+        device_ids=["router"],
+        command_prefix="show",
+        decision="allow",
+    )
+]
+CASES = [
+    dict(
+        subject="u",
+        device_id="router",
+        command="show version",
+        groups=["ops"],
+        expected="allow",
+    ),
+    dict(
+        subject="u",
+        device_id="router",
+        command="reload",
+        groups=["ops"],
+        expected="deny",
+    ),
+]
 
 
 class PolicyTestingTests(unittest.TestCase):
@@ -24,6 +46,9 @@ class PolicyTestingTests(unittest.TestCase):
                 run_policy_tests("v", RULES, cases)
 
     def test_device_and_group_scope_are_evaluated(self):
-        cases = [CASES[0], dict(CASES[0], device_id="other", expected="deny"),
-                 dict(CASES[0], groups=[], expected="deny")]
+        cases = [
+            CASES[0],
+            dict(CASES[0], device_id="other", expected="deny"),
+            dict(CASES[0], groups=[], expected="deny"),
+        ]
         self.assertEqual(run_policy_tests("v", RULES, cases).failures, ())

@@ -78,9 +78,7 @@ class ConfigBackupUnitTests(unittest.TestCase):
         self.assertFalse(
             is_config_change_command(["cmd=show", "cmd-arg=running-config"])
         )
-        self.assertFalse(
-            is_config_change_command(["cmd=show", "cmd-arg=version"])
-        )
+        self.assertFalse(is_config_change_command(["cmd=show", "cmd-arg=version"]))
 
     def test_ssh_algorithms_disable_legacy_by_default(self):
         kex, ciphers = ssh_algorithms(False)
@@ -127,6 +125,43 @@ class ConfigBackupUnitTests(unittest.TestCase):
             _safe_backup_error(RuntimeError("internal unexpected banner leak")),
             "SSH backup failed",
         )
+
+    def test_extended_secret_redaction_and_password_control_char_rejection(self):
+        sample = "\n".join(
+            [
+                "set key ENC FG_SECRET_TOKEN",
+                "key 6 CISCO_TYPE6_SECRET",
+                "pre-shared-key address 192.0.2.9 IKE_PSK_VAL",
+                "snmp-server host 192.0.2.8 version 2c SNMP_HOST_COMM",
+                "snmp-server user ops g1 v3 auth sha AUTH_PASS priv aes 128 PRIV_PASS",
+                "ntp authentication-key 1 md5 NTP_SECRET",
+                "ip ospf message-digest-key 1 md5 OSPF_SECRET",
+                "neighbor 192.0.2.7 password 7 BGP_SECRET",
+            ]
+        )
+        redacted = redact_switch_config(sample)
+        for secret in (
+            "FG_SECRET_TOKEN",
+            "CISCO_TYPE6_SECRET",
+            "IKE_PSK_VAL",
+            "SNMP_HOST_COMM",
+            "AUTH_PASS",
+            "PRIV_PASS",
+            "NTP_SECRET",
+            "OSPF_SECRET",
+            "BGP_SECRET",
+        ):
+            self.assertNotIn(secret, redacted)
+        self.assertIn("pre-shared-key address 192.0.2.9 <REDACTED>", redacted)
+        self.assertIn("key 6 <REDACTED>", redacted)
+
+        registry = MagicMock()
+        registry.tenant = "00000000-0000-0000-0000-000000000001"
+        svc = ConfigBackupService(registry)
+        with self.assertRaises(ValueError):
+            svc.save_settings("admin", {"enable_password": "pw\nconf t"})
+        with self.assertRaises(ValueError):
+            svc.save_settings("admin", {"ssh_password": "pw\r\n"})
 
 
 if __name__ == "__main__":

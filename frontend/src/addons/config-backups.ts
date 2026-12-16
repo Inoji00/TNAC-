@@ -10,7 +10,9 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
   t,
   formatTime,
   canManage,
+  canManageSettings,
 }) {
+  const allowSettings = canManageSettings !== undefined ? canManageSettings : canManage;
   const {useState, useEffect, useCallback} = hooks;
 
   const [devices, setDevices] = useState([]);
@@ -123,6 +125,11 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
             ? `${res.device_name}: no config changes`
             : `${res.device_name} failed: ${res.error_summary}`;
         showToast(msg);
+      } else if (res.queued) {
+        showToast(t('Backup All started in background — refresh in a few seconds'));
+        setTimeout(() => void loadAll(), 4000);
+      } else if (res.status === 'already_running') {
+        showToast(t('Backup All is already running in background'));
       } else {
         const okCnt = (res.results || []).filter(r => r.status !== 'error').length;
         showToast(`Backup completed: ${okCnt}/${res.count} devices`);
@@ -160,7 +167,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
     try {
       await apiCall('/api/config-backups/hostkey', {device: address, action: 'reset'});
       showToast(t('SSH host key reset — next backup will pin the new key'));
-      await loadDevices();
+      await loadAll();
     } catch (ex) {
       setErr(ex.message || t('Unable to reset SSH host key'));
     }
@@ -245,7 +252,7 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
               jsxs('div', {
                 className: 'actions',
                 children: [
-                  canManage && jsx('button', {
+                  allowSettings && jsx('button', {
                     type: 'button',
                     className: 'secondary',
                     onClick: openSettings,

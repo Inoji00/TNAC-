@@ -82,9 +82,14 @@ class WebAdminRbacTests(unittest.TestCase):
             self.assertEqual(len(all_res["items"]), 3)
 
             scoped = syslog_search(
-                "", path=db_path, profiles={}, allowed_sources={"192.0.2.10", "192.0.2.30"}
+                "",
+                path=db_path,
+                profiles={},
+                allowed_sources={"192.0.2.10", "192.0.2.30"},
             )
-            self.assertEqual({i["source"] for i in scoped["items"]}, {"192.0.2.10", "192.0.2.30"})
+            self.assertEqual(
+                {i["source"] for i in scoped["items"]}, {"192.0.2.10", "192.0.2.30"}
+            )
 
             empty = syslog_search("", path=db_path, profiles={}, allowed_sources=set())
             self.assertEqual(empty["items"], [])

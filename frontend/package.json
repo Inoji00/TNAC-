@@ -5,7 +5,7 @@
   "scripts": {
     "test": "node test-rules.mjs && node test-evidence.mjs && node test-devices.mjs && node test-i18n.mjs && node test-dashboard.mjs && node test-policy-versions.mjs && node test-navigation.mjs && node test-usability.mjs && node test-logging.mjs && node test-shared-secret.mjs && node test-addons.mjs",
     "check": "tsc --noEmit",
-    "build": "esbuild src/main.tsx --bundle --minify --format=iife --target=es2022 --outfile=../artifacts/react-console/console.js",
+    "build": "esbuild src/main.tsx --bundle --minify --format=iife --target=es2022 --outfile=../src/tacacs_appliance/console/console.js",
     "build:addons": "esbuild src/addons/index.ts --bundle --format=iife --target=es2022 --outfile=../src/tacacs_appliance/console/web-admins.js"
   },
   "dependencies": {

@@ -8,7 +8,9 @@ const module={exports:{}};new Function('module','exports','require',compiled.out
 const {sections,pages,resolvePage,defaultPage,Workspace,LanguageProvider,vi}=module.exports;
 assert.equal(new Set(pages.map(page=>page.id)).size,pages.length);
 assert.equal(resolvePage('#/not-a-page'),'overview');
-assert.equal(resolvePage('#/aaa-logs'),'authentication-log');
+assert.equal(resolvePage('#/aaa-logs'),'aaa-logs');
+assert.equal(resolvePage('#/authentication-log'),'aaa-logs');
+assert.equal(resolvePage('#/users?status=locked'),'users');
 const noop=()=>{};
 for(const section of sections)assert.equal(defaultPage(section.id),section.pages[0][0]);
 for(const {id,label} of pages){
@@ -16,9 +18,9 @@ for(const {id,label} of pages){
   globalThis.window={location:{hash:'#/'+id}};
   const html=renderToStaticMarkup(createElement(LanguageProvider,{initialLanguage:'en'},createElement(Workspace,{children:pages.map(page=>createElement('section',{'data-page':page.id,key:page.id},page.id)),inventory:null,onRefresh:noop,busy:false,mfaRequired:false,policyCount:0,onCreateIdentity:noop,onIdentityState:noop,devices:null,onLoadDevices:noop,onSaveDevice:noop})));
   if(id==='accounting'){
-    const group=html.match(/<div id="nav-aaa-logs"[^>]*>(.*?)<\/div>/)?.[1];
+    const group=html.match(/<div id="nav-monitor"[^>]*>([\s\S]*?)<\/div><\/div>/)?.[1];
     assert.ok(group);
-    for(const route of ['authentication-log','authorization-log','accounting'])assert.ok(group.includes('#/'+route));
+    for(const route of ['aaa-logs','accounting','log-issues','audit','reports'])assert.ok(group.includes('#/'+route));
     assert.match(group,/#\/accounting"[^>]*aria-current="page"/);
   }
   if(id==='overview')assert.doesNotMatch(html,/class="card quick-setup"/);

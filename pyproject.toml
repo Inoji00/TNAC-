@@ -19,5 +19,8 @@ where = ["src"]
 extend-select = ["S"]
 ignore = ["S104", "S108", "S110", "S310", "S603", "S607", "S608"]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]
+
 [tool.setuptools.package-data]
 tacacs_appliance = ["console/*.html", "console/*.css", "console/*.js", "console/login-tnac.svg"]

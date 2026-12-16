@@ -33,12 +33,27 @@ _REDACT_PATTERNS = (
     re.compile(
         r"(?i)^(\s*(?:tacacs-server|radius-server).*?\bkey\s+(?:\d+\s+)?)(\S+)(.*)$"
     ),
-    re.compile(r"(?i)^(\s*key\s+(?:[07]\s+)?)(\S+)(.*)$"),
+    re.compile(r"(?i)^(\s*key(?:-string)?\s+(?:\d+\s+)?)(\S+)(.*)$"),
     re.compile(r"(?i)^(\s*snmp-server\s+community\s+)(\S+)(.*)$"),
     re.compile(
-        r"(?i)^(\s*set\s+(?:password|secret|psksecret|passwd)\s+(?:ENC\s+)?)(\S+)(.*)$"
+        r"(?i)^(\s*snmp-server\s+host\s+\S+(?:\s+(?:vrf\s+\S+|informs|traps|version\s+\S+|noauth|auth|priv))*\s+)(\S+)(.*)$"
     ),
-    re.compile(r"(?i)^(\s*pre-shared-key\s+(?:\S+\s+)?)(\S+)(.*)$"),
+    re.compile(
+        r"(?i)^(\s*snmp-server\s+user\s+.*?\bauth\s+\S+\s+(?:encrypted\s+)?)(\S+)(.*)$"
+    ),
+    re.compile(
+        r"(?i)^(\s*snmp-server\s+user\s+.*?\bpriv\s+(?:aes\s+\d+|\S+)\s+(?:encrypted\s+)?)(\S+)(.*)$"
+    ),
+    re.compile(
+        r"(?i)^(\s*set\s+(?:password|secret|psksecret|passwd|key)\s+(?:ENC\s+)?)(\S+)(.*)$"
+    ),
+    re.compile(r"(?i)^(\s*pre-shared-key\s+address\s+\S+\s+(?:\d+\s+)?)(\S+)(.*)$"),
+    re.compile(r"(?i)^(\s*pre-shared-key\s+(?!address\b)(?:\d+\s+)?)(\S+)(.*)$"),
+    re.compile(r"(?i)^(\s*ntp\s+authentication-key\s+\d+\s+\S+\s+)(\S+)(.*)$"),
+    re.compile(
+        r"(?i)^(\s*ip\s+ospf\s+(?:message-digest-key\s+\d+\s+\S+|authentication-key)\s+(?:\d+\s+)?)(\S+)(.*)$"
+    ),
+    re.compile(r"(?i)^(\s*neighbor\s+\S+\s+password\s+(?:\d+\s+)?)(\S+)(.*)$"),
 )
 
 _VOLATILE_LINES = (
@@ -63,9 +78,8 @@ def redact_switch_config(text: str) -> str:
         masked = line
         for pat in _REDACT_PATTERNS:
             m = pat.match(masked)
-            if m:
+            if m and m.group(2) != "<REDACTED>":
                 masked = f"{m.group(1)}<REDACTED>{m.group(3)}"
-                break
         out.append(masked)
     return "\n".join(out)
 
@@ -176,6 +190,7 @@ def compute_config_diff(old_text: str, new_text: str, *, max_lines: int = 1200) 
 
 
 _PROMPT_RE = re.compile(r"(?m)^[^\r\n]{1,64}[#>]\s*$")
+MAX_SSH_PROMPT_BYTES = 64 * 1024
 
 
 async def _read_until_prompt(stream, timeout: float = 5.0) -> str:
@@ -194,6 +209,8 @@ async def _read_until_prompt(stream, timeout: float = 5.0) -> str:
         if not chunk:
             break
         buf += str(chunk)
+        if len(buf) > MAX_SSH_PROMPT_BYTES:
+            raise RuntimeError("Switch prompt/banner output exceeded 64 KiB limit")
         norm = buf.replace("\r\n", "\n")
         if _PROMPT_RE.search(norm) and norm.rstrip().endswith(("#", ">")):
             # Brief drain so any trailing bytes settle before we send the next command
@@ -201,6 +218,10 @@ async def _read_until_prompt(stream, timeout: float = 5.0) -> str:
                 extra = await asyncio.wait_for(stream.read(4096), timeout=0.2)
                 if extra:
                     buf += str(extra)
+                    if len(buf) > MAX_SSH_PROMPT_BYTES:
+                        raise RuntimeError(
+                            "Switch prompt/banner output exceeded 64 KiB limit"
+                        )
             except asyncio.TimeoutError:
                 pass
             break
@@ -223,6 +244,8 @@ async def _read_until(stream, markers: tuple[str, ...], timeout: float) -> str:
         if not chunk:
             break
         buf += str(chunk)
+        if len(buf) > MAX_SSH_PROMPT_BYTES:
+            raise RuntimeError("Switch prompt/banner output exceeded 64 KiB limit")
         if any(m in buf[-160:] for m in markers):
             break
     return buf
@@ -354,10 +377,22 @@ async def _ssh_pull_async(
         host_key_sink.update(observed)
     try:
         if vendor == "fortigate":
-            res = await asyncio.wait_for(
-                conn.run("show full-configuration", check=False), timeout=timeout
-            )
-            return str(res.stdout or "").strip()
+            proc = await conn.create_process("show full-configuration")
+            fg_raw = ""
+            fg_deadline = asyncio.get_running_loop().time() + timeout
+            while True:
+                rem = fg_deadline - asyncio.get_running_loop().time()
+                if rem <= 0:
+                    raise TimeoutError("Timed out reading FortiGate configuration")
+                chunk = await asyncio.wait_for(proc.stdout.read(16384), timeout=rem)
+                if not chunk:
+                    break
+                fg_raw += str(chunk)
+                if len(fg_raw) > MAX_SSH_CONFIG_BYTES:
+                    raise RuntimeError(
+                        "Switch configuration output exceeded 2 MiB limit"
+                    )
+            return fg_raw.strip()
 
         # Interactive PTY on channel 0 (Cisco IOS only supports a single SSH channel per connection;
         # opening an exec channel first causes Cisco IOS to close/EOF a subsequent PTY channel).
@@ -369,12 +404,17 @@ async def _ssh_pull_async(
             await _read_until_prompt(proc.stdout, timeout=3.0)
         else:
             if banner.rstrip().endswith(">") and enable_password:
+                if any(ord(c) < 32 or ord(c) == 127 for c in enable_password):
+                    raise ValueError("invalid enable password")
                 proc.stdin.write("enable\n")
                 await proc.stdin.drain()
-                await _read_until(proc.stdout, ("Password:", "password:"), timeout=3.0)
-                proc.stdin.write(enable_password + "\n")
-                await proc.stdin.drain()
-                await _read_until_prompt(proc.stdout, timeout=3.0)
+                pw_prompt = await _read_until(
+                    proc.stdout, ("Password:", "password:"), timeout=3.0
+                )
+                if any(m in pw_prompt for m in ("Password:", "password:")):
+                    proc.stdin.write(enable_password + "\n")
+                    await proc.stdin.drain()
+                    await _read_until_prompt(proc.stdout, timeout=3.0)
             proc.stdin.write("terminal length 0\n")
             await proc.stdin.drain()
             await _read_until_prompt(proc.stdout, timeout=3.0)
@@ -513,6 +553,18 @@ class ConfigBackupService:
         self._last_sched_day: str | None = None
         self._stop_event = threading.Event()
         self._worker_thread: threading.Thread | None = None
+        self._locks_guard = threading.Lock()
+        self._device_locks: dict[str, threading.Lock] = {}
+        self._backup_all_lock = threading.Lock()
+        self._backup_all_running = False
+
+    def _device_lock(self, addr: str) -> threading.Lock:
+        with self._locks_guard:
+            lock = self._device_locks.get(addr)
+            if lock is None:
+                lock = threading.Lock()
+                self._device_locks[addr] = lock
+            return lock
 
     def _cred_aad(self, kind: str) -> bytes:
         return f"{self.tenant}:backup:{kind}".encode("ascii")
@@ -604,11 +656,15 @@ class ConfigBackupService:
         new_ssh_pw = payload.get("ssh_password")
         new_en_pw = payload.get("enable_password")
         if new_ssh_pw is not None and (
-            not isinstance(new_ssh_pw, str) or len(new_ssh_pw) > 256
+            not isinstance(new_ssh_pw, str)
+            or len(new_ssh_pw) > 256
+            or any(ord(c) < 32 or ord(c) == 127 for c in new_ssh_pw)
         ):
             raise ValueError("invalid SSH password")
         if new_en_pw is not None and (
-            not isinstance(new_en_pw, str) or len(new_en_pw) > 256
+            not isinstance(new_en_pw, str)
+            or len(new_en_pw) > 256
+            or any(ord(c) < 32 or ord(c) == 127 for c in new_en_pw)
         ):
             raise ValueError("invalid enable password")
 
@@ -965,7 +1021,24 @@ class ConfigBackupService:
             raise PermissionError("device outside scope")
         if trigger_source not in ("manual", "scheduled", "accounting_change"):
             raise ValueError("invalid trigger source")
+        with self._device_lock(addr):
+            return self._backup_device_locked(
+                addr,
+                trigger_source=trigger_source,
+                triggered_by=triggered_by,
+                actor=actor,
+                fetcher=fetcher,
+            )
 
+    def _backup_device_locked(
+        self,
+        addr: str,
+        *,
+        trigger_source: str,
+        triggered_by: str,
+        actor: str | None,
+        fetcher,
+    ) -> dict:
         creds = self._load_runtime_credentials()
         with self.pool.connection() as conn:
             dev = conn.execute(
@@ -1142,6 +1215,37 @@ class ConfigBackupService:
                 )
             )
         return {"results": results, "count": len(results)}
+
+    def start_backup_all_async(
+        self,
+        *,
+        trigger_source: str = "manual",
+        triggered_by: str = "admin",
+        actor: str | None = None,
+        allowed_addresses=None,
+    ) -> dict:
+        """Dispatch backup_all on a single daemon thread so WSGI workers never block."""
+        with self._backup_all_lock:
+            if self._backup_all_running:
+                return {"status": "already_running", "queued": False}
+            self._backup_all_running = True
+
+        def _run():
+            try:
+                self.backup_all(
+                    trigger_source=trigger_source,
+                    triggered_by=triggered_by,
+                    actor=actor,
+                    allowed_addresses=allowed_addresses,
+                )
+            except Exception:
+                pass
+            finally:
+                with self._backup_all_lock:
+                    self._backup_all_running = False
+
+        threading.Thread(target=_run, name="config-backup-all", daemon=True).start()
+        return {"status": "queued", "queued": True}
 
     def poll_accounting_changes(self, *, fetcher=None) -> list[dict]:
         """Inspect recent TACACS+ accounting records and auto-backup changed switches."""

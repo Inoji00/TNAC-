@@ -11,7 +11,10 @@ SECRET_B = b"b" * 32
 
 
 def parsed(body: bytes, flags: int = 0):
-    raw = struct.pack("!BBBBII", 0xC0, AUTHENTICATION, 1, flags, 0x01020304, len(body)) + body
+    raw = (
+        struct.pack("!BBBBII", 0xC0, AUTHENTICATION, 1, flags, 0x01020304, len(body))
+        + body
+    )
     return parse_frame(raw)
 
 
@@ -23,17 +26,21 @@ class ObfuscationTests(unittest.TestCase):
         self.assertEqual(xor_body(parsed(encrypted), SECRET_A), cleartext)
 
     def test_fourteen_byte_key_round_trip_and_boundary(self):
-        secret=b'AbCdEfGh1234-_'
-        provider=StaticDeviceSecretProvider({'device':secret})
-        body=b'authentication-body'
-        encrypted=xor_body(parsed(body),provider.resolve('device'))
-        self.assertEqual(xor_body(parsed(encrypted),secret),body)
-        with self.assertRaises(ValueError):xor_body(parsed(body),secret[:-1])
-        with self.assertRaises(ValueError):StaticDeviceSecretProvider({'device':secret[:-1]})
+        secret = b"AbCdEfGh1234-_"
+        provider = StaticDeviceSecretProvider({"device": secret})
+        body = b"authentication-body"
+        encrypted = xor_body(parsed(body), provider.resolve("device"))
+        self.assertEqual(xor_body(parsed(encrypted), secret), body)
+        with self.assertRaises(ValueError):
+            xor_body(parsed(body), secret[:-1])
+        with self.assertRaises(ValueError):
+            StaticDeviceSecretProvider({"device": secret[:-1]})
 
     def test_secret_changes_obfuscation_result(self):
         cleartext = b"authorization-body"
-        self.assertNotEqual(xor_body(parsed(cleartext), SECRET_A), xor_body(parsed(cleartext), SECRET_B))
+        self.assertNotEqual(
+            xor_body(parsed(cleartext), SECRET_A), xor_body(parsed(cleartext), SECRET_B)
+        )
 
     def test_provider_rejects_shared_or_short_secrets(self):
         with self.assertRaises(ValueError):

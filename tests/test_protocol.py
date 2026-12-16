@@ -1,11 +1,21 @@
 import struct
 import unittest
 
-from tacacs_appliance.protocol import AUTHENTICATION, HEADER_LENGTH, Header, Limits, ProtocolError, encode_frame, parse_frame
+from tacacs_appliance.protocol import (
+    AUTHENTICATION,
+    Header,
+    Limits,
+    ProtocolError,
+    encode_frame,
+    parse_frame,
+)
 
 
 def frame(*, version=0xC0, packet_type=AUTHENTICATION, sequence=1, flags=0, body=b"x"):
-    return struct.pack("!BBBBII", version, packet_type, sequence, flags, 42, len(body)) + body
+    return (
+        struct.pack("!BBBBII", version, packet_type, sequence, flags, 42, len(body))
+        + body
+    )
 
 
 class ProtocolTests(unittest.TestCase):
@@ -27,9 +37,10 @@ class ProtocolTests(unittest.TestCase):
             parse_frame(raw, Limits(max_packet_size=1))
 
     def test_encodes_even_server_response(self):
-        raw=encode_frame(Header(0xC0,AUTHENTICATION,2,0,42,0),b"ok")
-        self.assertEqual(parse_frame(raw).body,b"ok")
-        with self.assertRaises(ProtocolError): encode_frame(Header(0xC0,AUTHENTICATION,1,0,42,0),b"")
+        raw = encode_frame(Header(0xC0, AUTHENTICATION, 2, 0, 42, 0), b"ok")
+        self.assertEqual(parse_frame(raw).body, b"ok")
+        with self.assertRaises(ProtocolError):
+            encode_frame(Header(0xC0, AUTHENTICATION, 1, 0, 42, 0), b"")
 
     def test_fuzz_like_arbitrary_frames_never_escape_protocol_error(self):
         # Deterministic corpus is dependency-free and exercises arbitrary bytes.

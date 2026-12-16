@@ -1,3 +1,5 @@
+import * as React from 'react';
+import {jsx,jsxs} from 'react/jsx-runtime';
 import {PagedTable} from './pagination';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {useI18n} from './i18n';
@@ -44,8 +46,6 @@ export function UserDirectory({actions,revision=0,groups=[],currentUser}:{groups
   const {t}=useI18n();
   const [users,setUsers]=useState<User[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [selected,setSelected]=useState<User|null>(null),[deleting,setDeleting]=useState<User|null>(null);
-  const [policy,setPolicy]=useState<{id:string;revision:number}|null>(null);
-  const [search,setSearch]=useState('');
   const [webEditor,setWebEditor]=useState<{user:User;groups:DeviceGroup[]}|null>(null);
   const [scopeFilters,setScopeFilters]=useState({location_id:'',device_type_id:''});
   const [canCreate,setCanCreate]=useState(false);
@@ -61,7 +61,6 @@ export function UserDirectory({actions,revision=0,groups=[],currentUser}:{groups
       do{
         const page=await actions.list(after);
         if(request!==generation.current)return;
-        if(!after)setPolicy(page.command_policy??null);
         all.push(...page.users);
         after=page.next_after??undefined;
         if(after&&seen.has(after))throw new Error();
@@ -124,16 +123,16 @@ export function UserDirectory({actions,revision=0,groups=[],currentUser}:{groups
       creation_addresses:String(fields.get('creation_addresses')??'').split(/[\s,]+/).filter(Boolean),
     });
   }
-  return <section className={selected||webEditor?"card configuration-editor":"card"}>{!selected&&!webEditor&&<><div className="section-heading"><h2>{t('Local users')} <InfoTip label={t('Remove user')}>{t('Removing a user disables login, removes memberships and hides the account. Audit and policy history are retained. The username remains reserved.')}</InfoTip></h2><div className="actions"><a className="button-link" href="#/user-create">{t("Create device user")}</a><button className="secondary" disabled={busy} onClick={()=>void load()}>{t('Refresh')}</button></div></div>
-    <p className="hint">{t('Command policy (optional)')}: {policy?policy.revision:t('None')} <InfoTip label={t('Command policy (optional)')}>{t('EXEC shell privilege is assigned by group mappings. An active policy is needed only for command authorization requests sent here. Group names do not grant rights.')}</InfoTip></p>
-    <label className="directory-search">{t('Search users')}<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+  const addonCell=(globalThis as {TnacUserWebAccessCell?:React.ComponentType<Record<string,unknown>>}).TnacUserWebAccessCell;
+  const vietnamese=t('Security')!=='Security';
+  return <section className={selected||webEditor?"card configuration-editor":"card"}>{!selected&&!webEditor&&<><div className="section-heading"><h2>{t('Local users')} <InfoTip label={t('Remove user')}>{t('Removing a device user deletes the account when possible. Historical references may retain a disabled record. Audit and policy history are retained. The username becomes available again.')}</InfoTip></h2><div className="actions"><a className="button-link" href="#/user-create">{t("Create device user")}</a><button className="secondary" disabled={busy} onClick={()=>void load()}>{t('Refresh')}</button></div></div>
 
     {busy&&<p role="status">{t('Loading…')}</p>}
-    <div className="table-scroll"><PagedTable><thead><tr><th>{t('Username')}</th><th>{t('Identity groups')}</th><th>{t('Web access')}</th><th>{t('Status')}</th><th>{t('Action')}</th></tr></thead><tbody>
-      {users.filter(user=>user.username.toLowerCase().includes(search.toLowerCase())).map(user=><tr key={user.id}><td>{user.username}</td><td>{user.groups.join(', ')||'—'}</td>
-        <WebAccessCell permissions={user.console_permissions} self={user.id===currentUser} busy={busy}
+    <div className="table-scroll"><PagedTable><thead><tr><th>{t('Username')}</th><th>{t('Identity groups')}</th><th>{t('Web Console')}</th><th>{t('Status')}</th><th>{t('Action')}</th></tr></thead><tbody>
+      {users.map(user=><tr key={user.id}><td>{user.username}</td><td>{user.groups.join(', ')||'—'}</td>
+        {addonCell?jsx(addonCell,{hooks:React,jsx,jsxs,user,self:user.id===currentUser,vietnamese,onSaved:()=>void load()}):<WebAccessCell permissions={user.console_permissions} self={user.id===currentUser} busy={busy}
           scope={user.device_access} onEdit={actions.listDeviceGroups?()=>void openWebAccess(user):undefined}
-          onChange={actions.setConsoleAccess?enabled=>{if(enabled)void openWebAccess(user);else void changeConsoleAccess(user,false);}:undefined}/>
+          onChange={actions.setConsoleAccess?enabled=>{if(enabled)void openWebAccess(user);else void changeConsoleAccess(user,false);}:undefined}/>}
         <td>{user.locked?t('Locked'):user.enabled?t('Enabled'):t('Disabled')}</td><td><div className="actions">
         {user.unlockable&&actions.unlock&&<button type="button" className="secondary" disabled={busy} onClick={()=>void unlock(user)}>{t('Unlock')}</button>}<button className="secondary" disabled={busy||!user.editable} onClick={()=>{setDeleting(null);setSelected(user);setError('');}}>{t('Edit')}</button><button className="danger" disabled={busy||!user.editable} onClick={()=>{setSelected(null);setDeleting(user);setError('');}}>{t('Delete')}</button></div></td></tr>)}
     </tbody></PagedTable></div>
