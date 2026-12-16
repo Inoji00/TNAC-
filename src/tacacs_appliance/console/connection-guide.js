@@ -104,7 +104,7 @@
         jsx('p', {children: t.verifyText}),
         commandBlock(cli.verify),
         jsx('p', {children: jsx('a', {
-          href: 'https://github.com/Inoji00/TACACS/blob/main/CISCO-AAA.md',
+          href: 'https://github.com/Inoji00/TNAC-/blob/main/docs/CISCO-AAA.md',
           target: '_blank', rel: 'noopener noreferrer', children: t.full,
         })}),
       ]}),

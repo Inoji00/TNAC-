@@ -1,0 +1,17 @@
+name: Feature Request
+description: Suggest an improvement or new network-device integration
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: Describe the operational need (without internal IPs or secrets).
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+    validations:
+      required: true

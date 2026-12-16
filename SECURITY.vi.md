@@ -1,52 +1,57 @@
-# Bảo mật TNAC+
+# Chính sách & Kiến trúc Bảo mật
 
 [English](SECURITY.md) · **Tiếng Việt**
 
-[Sử dụng có trách nhiệm và miễn trừ trách nhiệm](DISCLAIMER.vi.md)
+## Phiên bản được hỗ trợ
 
-> **[Báo cáo Pentest ARTEX (`BaaRai/ARTEX`) & Bảo mật (v1.4.2)](ARTEX-PENTEST.vi.md)** · **0 Lỗ hổng khai thác** · **0 Bí mật lộ** · **0 Critical / 0 High CVE** · **546/546 Test PostgreSQL PASS**
-> **[Kiểm chứng bảo mật](SECURITY-VALIDATION.vi.md)** · 66 bài bảo mật local · 512 bài hồi quy CI · 0 Critical / 0 High
+| Phiên bản | Cập nhật bảo mật |
+| --- | --- |
+| `v1.6.x` (mới nhất: `v1.6.5`) | Đang duy trì tích cực |
+| `< v1.6.0` | Vui lòng nâng cấp lên bản `v1.6.x` mới nhất |
 
-## Kiểm soát hiện có
+---
 
-- Web Admin dùng TLS 1.3, cookie `Secure`, `HttpOnly`, `SameSite=Strict`, kiểm tra Origin và CSRF, và giới hạn lượt đăng nhập. Bản cài mới bắt đầu bằng tài khoản và mật khẩu khởi tạo được sinh riêng.
-- Web Admin và TACACS+ dùng role PostgreSQL riêng. File bí mật được tạo trong volume khi cài. Container ứng dụng giảm Linux capabilities và mount cấu hình dịch vụ, thông tin kết nối database cùng khóa TLS ở chế độ chỉ đọc.
-- Cấu hình và hàng đợi Slack nằm trong volume ghi riêng, dành cho Web Admin và monitor host. Webhook lưu bằng file quyền 0600, không trả qua API GET và được loại trừ khỏi gói cài. Lưu cấu hình/gửi thử cần quyền admin, Origin và CSRF hợp lệ. Kết nối gửi kiểm tra HTTPS, chặn redirect và URL ngoài mẫu webhook Slack được hỗ trợ.
-- PostgreSQL TCP/5432 dùng nội bộ. HTTPS/8443 và TACACS+/49 bind vào IPv4 đã chọn. Giới hạn truy cập hai cổng từ mạng quản trị và IP thiết bị tương ứng.
-- TCP/49 dùng TACACS+ legacy (chỉ làm rối bằng MD5 + XOR, không có toàn vẹn AEAD hay forward secrecy). Triển khai trên mạng quản trị được bảo vệ. [RFC 8907 §10](https://www.rfc-editor.org/rfc/rfc8907.html#section-10)
+## Báo cáo lỗ hổng bảo mật
 
-### Khuyến nghị bảo mật khi triển khai TCP/49
+**Không mở GitHub Issue công khai cho các lỗ hổng bảo mật.**
 
-- **Cô lập trên Management VLAN / Out-of-Band (OOB):** Không bao giờ mở cổng TCP/49 ra Internet hoặc VLAN người dùng không tin cậy. Nếu lưu lượng thiết bị đi qua WAN/chi nhánh, hãy bọc TCP/49 trong **IPsec** hoặc **WireGuard VPN**.
-- **Giới hạn tường lửa & IPv4 nguồn (Default-Deny):** Khóa cổng TCP/49 trên firewall chỉ cho phép IP quản trị của switch/router đã đăng ký (kết hợp ACL default-deny sẵn có của TNAC+) và chỉ mở HTTPS/8443 cho máy trạm quản trị.
-- **Dùng Shared Secret mạnh & tách vùng:** Tạo khóa ngẫu nhiên tối thiểu **16–24 ký tự ASCII**. Dùng khóa riêng cho thiết bị trọng yếu (Core/Firewall) và tách **Device Group** theo từng vùng bảo mật (chi nhánh/khu vực) để hạn chế phạm vi ảnh hưởng nếu lộ cấu hình 1 thiết bị.
+Vui lòng gửi báo cáo riêng tư qua **[GitHub Private Vulnerability Reporting](https://github.com/Inoji00/TNAC-/security/advisories/new)**.
 
-## Trạng thái bản vá của các image ứng viên trước đây
+Nội dung báo cáo nên gồm:
+- Phiên bản hoặc mã commit bị ảnh hưởng.
+- Các bước tái lập và mức độ tác động dự kiến.
+- Log/cấu hình mẫu đã che thông tin nhạy cảm (tuyệt đối không gửi kèm mật khẩu thật, khóa TACACS+, Webhook URL, private key hoặc IP nội bộ).
 
-Kết quả dưới đây thuộc các image ứng viên ở đợt trước. Chưa build và quét lại image v1.1.0 trong đợt xuất bản này; cần đánh giá đúng image sẽ triển khai.
+---
 
-| Thành phần | Thay đổi trong source | Kết quả kiểm thử image ứng viên |
-| --- | --- | --- |
-| Python và OS | Chuyển image TNAC+ sang Python 3.12 trên Debian Trixie. | Image TNAC+ r2 có 0 Critical và 47 High trong lần quét ứng viên. |
-| `zlib1g` | Build nâng gói lên bản vá Debian hoặc mới hơn và kiểm tra phiên bản tối thiểu. | Trivy không còn phát hiện CVE-2026-85091 trên image TNAC+ r2. [Debian Security Tracker](https://security-tracker.debian.org/tracker/CVE-2026-85091) |
-| PostgreSQL và `gosu` | Chuyển PostgreSQL lên 16.16 trên Alpine 3.23. Base image được chốt theo digest. Entrypoint chuyển quyền sang UID 70 qua `su-exec`. | Trivy vẫn báo 1 Critical và 25 High ở đường dẫn `gosu` khi quét image theo layer. Quét filesystem xuất từ image ghi nhận 0 Critical và 0 High sau khi xác nhận đích symlink là `su-exec`. [Go advisory](https://pkg.go.dev/vuln/GO-2026-4337) |
+## Yêu cầu cứng hóa khi triển khai
 
-## Kiểm chứng v1.1.1
+TNAC+ được thiết kế cho mạng **Management VLAN / Out-of-Band (OOB)** được cô lập:
 
-Runtime TNAC dùng Alpine 3.23. PostgreSQL dùng `su-exec` và image phát hành không chứa layer có binary Go `gosu` cũ. Xem kết quả Trivy của đúng commit trong GitHub Actions.
+1. **Cô lập mạng:** Chỉ cho phép `TCP/49` (TACACS+) và `UDP/514` (Device Syslog) từ dải mạng thiết bị quản trị, và chỉ cho phép `HTTPS/8443` (Web Admin) từ máy trạm quản trị hoặc VPN nội bộ. Tuyệt đối không mở trực tiếp bất kỳ cổng nào của TNAC+ ra Internet công cộng.
+2. **Đặc thù giao thức TACACS+ (RFC 8907):** TACACS+ cổ điển dùng cơ chế làm rối gói tin dựa trên MD5 thay vì TLS. Luôn giữ lưu lượng `TCP/49` trong mạng quản trị tin cậy, hầm IPsec hoặc OOB, và đặt khóa dùng chung có độ mạnh cao riêng biệt cho từng thiết bị hoặc nhóm thiết bị.
+3. **Chứng chỉ TLS cho Web Admin:** Thay chứng chỉ tự ký mặc định bằng chứng chỉ do CA nội bộ cấp thông qua lệnh `sudo bash tnac rebind` (xem [Vận hành](docs/OPERATIONS.vi.md)).
+4. **Tài khoản cứu hộ trên thiết bị mạng:** Luôn giữ sẵn tài khoản cứu hộ local qua cổng console/OOB đã kiểm thử trên mọi switch, router, firewall trước khi áp dụng xác thực/phân quyền TACACS+.
+5. **Sao lưu & Bí mật:** Bảo vệ bản sao lưu PostgreSQL và volume cấu hình cảnh báo bằng phân quyền hạn chế và mã hóa lưu trữ.
 
-## Phạm vi kiểm thử và phần còn mở
+---
 
-Hai image ứng viên đã qua initdb, restart và dump/restore PostgreSQL, khởi tạo migrations, kiểm tra TCP/49 readiness, HTTPS trực tiếp tới Web Admin, đăng nhập, đăng xuất và thu hồi cookie cũ. AAA trên switch thật và đường HTTPS qua proxy chưa được nghiệm thu trong đợt này.
+## Tổng quan các lớp kiểm soát bảo mật (`v1.6.5`)
 
-Các số trên thuộc về image ứng viên. Source online có thể lấy base Python và dependency khác ở lần build tiếp theo. Cần quét đúng image ID của mỗi bản build dùng để triển khai và ghi nhận các phát hiện còn lại. Báo cáo CVE có thể chứa tên image và thông tin môi trường. Khi báo lỗi, gửi riêng bản đã loại thông tin nhạy cảm cho maintainer.
+- **Xác thực & Phiên làm việc:** Băm mật khẩu bằng Argon2id, chính sách mật khẩu mạnh, tự động khóa tạm khi đăng nhập sai liên tiếp, kiểm tra token hằng thời gian, cookie phiên `HttpOnly` + `Secure` + `SameSite=Strict`, xác minh same-origin + CSRF token cho mọi yêu cầu thay đổi dữ liệu và giới hạn tốc độ truy cập.
+- **Phân quyền & Cách ly phạm vi:** Tài khoản cơ sở dữ liệu phân quyền tối thiểu, kiểm tra RBAC phía máy chủ trên mọi API, **cách ly chặt theo Nhóm thiết bị / IP thiết bị** trên toàn bộ Thiết bị, Config Backups, Tổng quan, AAA Logs, Syslog và Báo cáo tuân thủ, đồng thời không xuất phần tử DOM ẩn của các màn hình không được cấp quyền.
+- **Bảo vệ bí mật & Sao lưu cấu hình Switch:** Mã hóa AES-256-GCM cho khóa TACACS+ và thông tin đăng nhập SSH backup, che bí mật khi liệt kê, **ghim khóa SSH theo cơ chế TOFU** chặn thay đổi khóa/MITM, tắt mặc định các thuật toán SSH cũ yếu, giới hạn bộ nhớ luồng đọc cấu hình và tự động ẩn mật khẩu/khóa (`<REDACTED>`) trước khi lưu.
+- **Phòng vệ Web & Xuất báo cáo:** Web Admin chạy TLS 1.3, đầy đủ HTTP security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`), escape chống XSS cho báo cáo HTML và vô hiệu hóa formula injection cho toàn bộ file xuất CSV.
+- **An toàn Webhook ra ngoài:** Chỉ chấp nhận URL HTTPS hợp lệ, tắt HTTP redirect, bắt buộc khai báo danh sách host tin cậy đối với Mattermost tự triển khai, ẩn thông tin nhạy cảm trong thông báo lỗi và tách biệt tiến trình gửi cảnh báo.
 
-## Kiểm chứng có thể chạy lại
+---
 
-[Bộ test trong repo](tests/) và [GitHub Actions](.github/workflows/ci.yml) cung cấp bằng chứng có thể chạy lại. Xem [TESTING.vi.md](TESTING.vi.md) để lấy CLI từ checkout sạch, phạm vi kiểm tra, vị trí artifact và chính sách quét. CI build cả hai image runtime, chạy socket/TLS Linux, hồi quy với PostgreSQL dùng một lần, kiểm tra console đóng gói và Compose smoke, đồng thời quét hai image đầy đủ bằng Trivy.
+## Kiểm chứng bảo mật tự động (CI)
 
-Đối chiếu [lần chạy đúng commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml). JSON tách riêng pass, skip, loại khỏi lượt chạy và lỗi. Gate HIGH/CRITICAL tính cả CVE chưa có bản vá; thiếu báo cáo cũng thất bại. Số liệu ứng viên và kết quả filesystem cũ ở trên không đáp ứng gate này. Tài liệu không tuyên bố image hiện tại hết CVE.
+Mỗi commit và bản phát hành gắn tag đều đi qua workflow [Tests and image security](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml):
 
-Câu “424 tests passed” trước đây thuộc lượt local chưa đầy đủ và bản xuất bản ban đầu thiếu source test. Đây không phải kết quả CI có thể tái lập; thay bằng báo cáo workflow gắn với commit. Tag và ZIP v1.1.0 bất biến không bị ghi đè; hạ tầng test mới nằm trên main.
+- **Phân tích tĩnh & Quét bí mật:** **Gitleaks**, **Semgrep** OWASP Top 10 SAST (Python & TypeScript) và **Ruff Security (`S`)**.
+- **Quét thư viện & Container Image:** **pip-audit** cho gói Python và **Trivy** trên cả hai image ứng dụng & PostgreSQL với cổng kiểm duyệt nghiêm ngặt **`0 Critical / 0 High`**.
+- **Kiểm thử chức năng & hồi quy bảo mật:** Bộ test tự động Python, PostgreSQL thực, Docker Compose, TypeScript strict và UI Console.
 
-Bằng chứng người vận hành nhận Slack authentication/authorization/accounting/lock được tách khỏi CI. Kiểm thử phần mềm không chứng nhận tương thích thiết bị thật hay bảo đảm deadline gửi ra ngoài 3–5 giây.
+Xem [Tái lập kiểm thử & Quét bảo mật](docs/TESTING.vi.md) để tự chạy lại toàn bộ quy trình kiểm tra trên bất kỳ commit hoặc bản phát hành nào.

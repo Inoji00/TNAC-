@@ -1,108 +1,140 @@
-# TNAC+ v1.6.4
+# TNAC+
 
 [English](README.md) · **Tiếng Việt**
 
-[Giấy phép MIT](LICENSE) · [Sử dụng có trách nhiệm và miễn trừ trách nhiệm](DISCLAIMER.vi.md)
+[![Release](https://img.shields.io/github/v/release/Inoji00/TNAC-?style=flat-square&color=4f6bed)](https://github.com/Inoji00/TNAC-/releases)
+[![CI & Security Gate](https://img.shields.io/github/actions/workflow/status/Inoji00/TNAC-/ci.yml?branch=main&style=flat-square&label=CI%20%26%20Security)](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Ubuntu-24.04%20LTS%20%7C%20Docker%20Compose%20v2-38bdf8?style=flat-square)](#cài-đặt-nhanh-ubuntu-2404-lts)
 
-TNAC+ giúp kỹ sư mạng quản lý quyền truy cập thiết bị, tự động sao lưu & so sánh cấu hình switch, theo dõi phiên quản trị và tìm sự kiện Syslog từ một Web console. Người vận hành có thể gửi cảnh báo đến Slack hoặc Mattermost.
-
-**[Báo cáo Pentest Artex & Bảo mật](ARTEX-PENTEST.vi.md)** · **[Kiểm chứng bảo mật](SECURITY-VALIDATION.vi.md)** · [Kết quả CI theo commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Chạy lại kiểm thử và quét image](TESTING.vi.md)
-
-> [!TIP]
-> **Kiểm chứng bảo mật tự động trên mọi bản phát hành (CI):** Mỗi commit và bản release đều tự động chạy trên [GitHub Actions](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) với **Gitleaks** (quét lộ bí mật), **Semgrep** (SAST Python/JS/TS/OWASP Top 10), **Ruff Bandit (`S`)**, **pip-audit**, **Trivy** (0 Critical / 0 High CVE trên container) và **560+ bài kiểm thử PostgreSQL & bảo mật thực tế** (báo cáo JSON công khai theo từng lần chạy). Báo cáo pentest độc lập **[ARTEX](https://github.com/BaaRai/ARTEX)** áp dụng cho bản **`v1.4.2`** xem tại **[ARTEX-PENTEST.vi.md](ARTEX-PENTEST.vi.md)**; các tính năng từ `v1.5.0+` (Web RBAC, Switch Config SSH Backup) được kiểm soát qua chuỗi CI tự động phía trên. Luôn triển khai TNAC+ trong Management VLAN / mạng OOB nội bộ — không mở trực tiếp TCP/49 hoặc HTTPS/8443 ra Internet công cộng.
-
-### Điểm mới trên v1.6.0
-- **Tự động Sao lưu & So sánh Cấu hình Switch (`041_config_backups.sql`):** Tự động SSH kéo `running-config` theo lịch hằng ngày hoặc ngay khi TACACS+ Command Accounting ghi nhận lệnh đổi cấu hình (`configure terminal`, `write memory`, `commit`) gắn kèm tên người thao tác, mã hóa tài khoản SSH bằng AES-256-GCM, tự động ẩn mật khẩu/khóa nhạy cảm (`<REDACTED>`), chống trùng SHA-256 và tích hợp trình xem Diff `+`/`-` & tải `.cfg`.
-- **Khóa chặt Device Scope RBAC xuyên suốt toàn hệ thống:** Tài khoản giới hạn phạm vi thiết bị được lọc đồng bộ trên cả **Overview Dashboard**, **Devices**, **Device Groups**, **Config Backups**, **AAA Logs**, **Accounting**, **Reports** và **Device Syslog**.
-- **Giao diện Neumorphism Soft UI hoàn chỉnh (Light & Dark Mode):** Overview Dashboard không đường kẻ với `AAA activity` & `Top failed auth` đồng bộ theo mốc `24h / 7d / 30d`, sidebar liền mạch đóng/mở mượt và bảng danh sách Compact đồng nhất.
+**TNAC+** là máy chủ tự lưu trữ tích hợp **TACACS+ AAA**, **Sao lưu cấu hình Switch tự động**, **Báo cáo tuân thủ định kỳ** và **Device Syslog** dành cho đội ngũ vận hành mạng. Hệ thống triển khai gọn trên Ubuntu bằng Docker Compose, kèm giao diện quản trị Web HTTPS song ngữ **Tiếng Việt / English**.
 
 > [!IMPORTANT]
-> **Đã kiểm chứng trên switch Cisco.** TNAC+ đã được thử trên Cisco Catalyst trong lab với đăng nhập TACACS+, cấp quyền EXEC, ghi log phiên và lệnh, và thu Syslog vận hành. Khả năng tương thích phụ thuộc model, hệ điều hành, firmware và cấu hình switch.
->
-> **Cần hỗ trợ tích hợp hãng khác?** Nếu chưa kết nối được, gửi email đến **[lehoangtuansang@gmail.com](mailto:lehoangtuansang@gmail.com)**. Ghi rõ hãng, model, OS/firmware, tính năng cần dùng và lỗi hoặc log mẫu đã che thông tin nhạy cảm. Phản hồi của bạn giúp xử lý vướng mắc, mở rộng phạm vi kiểm thử và cải thiện TNAC+ cho cộng đồng.
+> **Phạm vi triển khai & Kiểm chứng:** Chỉ triển khai TNAC+ bên trong **Management VLAN** hoặc mạng quản trị **Out-of-Band (OOB)** được cô lập — không mở trực tiếp cổng TACACS+ (`TCP/49`), Syslog (`UDP/514`) hay Web Admin (`HTTPS/8443`) ra Internet công cộng. Đã kiểm chứng trên thiết bị **Cisco Catalyst 2960X** thực tế; luôn kiểm thử chính sách AAA và giữ sẵn tài khoản cứu hộ local/console trước khi đưa vào vận hành chính thức.
 
-> [!WARNING]
-> **Khuyến nghị bảo mật khi triển khai TACACS+ TCP/49:** TACACS+ truyền thống (TCP/49, [RFC 8907 §10](https://www.rfc-editor.org/rfc/rfc8907.html#section-10)) chỉ dùng làm rối MD5/XOR thay vì TLS. Luôn triển khai TCP/49 trong **Management VLAN / mạng OOB cô lập** (hoặc bọc **IPsec / WireGuard** qua WAN), khóa tường lửa cho TCP/49 & HTTPS/8443, và dùng **khóa ngẫu nhiên ≥ 16–24 ký tự** tách theo từng vùng bảo mật. Xem chi tiết tại [SECURITY.vi.md](SECURITY.vi.md).
+---
 
-## Cài mới trên Ubuntu
+## Tính năng cốt lõi (`v1.6.5`)
 
-Clone nhánh mặc định bên dưới để lấy bộ cài hiện tại.
+| Nhóm tính năng | Chi tiết hoạt động |
+| --- | --- |
+| **TACACS+ AAA & Chính sách lệnh** | Xác thực (AuthN), phân quyền EXEC & câu lệnh (AuthZ) và ghi nhật ký lệnh (Accounting) qua `TCP/49`, kèm quản lý phiên bản chính sách, quy trình phê duyệt, mô phỏng trước khi áp dụng và **Nhóm thiết bị (Device Access Groups)** với khóa dùng chung mã hóa. |
+| **Phân quyền Web RBAC & Phạm vi thiết bị** | Mô hình 1 tài khoản thống nhất (`Admin`, `Read-Only`, `Custom`), phân quyền từng màn hình và **cách ly chặt theo Nhóm thiết bị / IP thiết bị** xuyên suốt Dashboard, Thiết bị, Config Backups, AAA Logs, Syslog và Báo cáo tuân thủ. |
+| **Sao lưu cấu hình Switch tự động & Diff** | Tự động chụp cấu hình theo lịch hằng ngày và **ngay khi có lệnh thay đổi cấu hình qua TACACS+**, tích hợp **ghim khóa SSH TOFU**, tự động che mật khẩu/khóa (`<REDACTED>`), chống lưu trùng và xem **Diff từng dòng** (`Cisco IOS/IOS-XE`, `Aruba OS-CX`, `FortiGate`, `Generic`). |
+| **Báo cáo tuân thủ (CSV / HTML / Webhook)** | Tổng hợp theo **Tuần (`7d`)** và **Tháng (`30d`)** gồm tỷ lệ đăng nhập, top đăng nhập sai, lệnh đổi cấu hình (đã che bí mật), trạng thái backup và tài khoản bị khóa — hỗ trợ xuất **CSV** an toàn, **HTML** độc lập hoặc gửi tự động qua **Slack / Mattermost**. |
+| **Device Syslog độc lập** | Thu thập Syslog vận hành qua IPv4 `UDP/514` (kể cả thiết bị chưa đăng ký TACACS+), phân loại profile Switch/Router/Firewall, tìm kiếm trực tiếp trên Web, lưu giữ 30 ngày và xuất file lưu trữ theo ngày. |
+| **Cảnh báo Slack & Mattermost** | Gửi thông báo gần thời gian thực cho đăng nhập, câu lệnh đã che bí mật, tài khoản bị khóa, đột biến đăng nhập sai và ngưỡng tài nguyên/dịch vụ qua HTTPS ra ngoài đã xác minh chứng chỉ. |
+| **Giao diện hiện đại & Tài liệu tích hợp** | Giao diện Neumorphism **Sáng / Tối**, song ngữ đầy đủ **Tiếng Việt / English**, nút gợi ý `i` tại từng mục cấu hình và trung tâm **Integrations → Documentation** tích hợp bộ sinh lệnh CLI mẫu cho switch. |
 
-Cần Ubuntu amd64 (khuyến nghị **Ubuntu 24.04 LTS** vì đã tích hợp sẵn Python 3.12), Python 3.12 trở lên có `venv`, Docker Engine, Buildx, Compose v2 và IPv4 quản trị. VM cần Internet để tải image nền và dependency.
+---
 
-<details>
-<summary><strong>Máy chưa cài sẵn Python 3.12+ / Docker?</strong> Bấm để xem lệnh cài đặt đầy đủ môi trường trên Ubuntu</summary>
-
-```bash
-# 1. Cài các gói nền (Python 3.12+, venv, git, unzip, iproute2, curl)
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl gnupg git unzip iproute2 python3 python3-venv python3-pip
-
-# 2. Thêm kho APT chính thức của Docker và cài Docker Engine + Buildx + Compose v2
-sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-sudo chmod a+r /etc/apt/keyrings/docker.asc
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" \
-  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-sudo apt-get update
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-sudo systemctl enable --now docker
-
-# 3. Kiểm tra lại toàn bộ điều kiện (Python phải >= 3.12)
-python3 --version
-docker --version
-docker buildx version
-docker compose version
-```
-
-> Nếu máy đang dùng Ubuntu 22.04 LTS (mặc định là Python 3.10), hãy nâng cấp lên **Ubuntu 24.04 LTS** hoặc cài thêm Python 3.12 (`python3.12` + `python3.12-venv`) trước khi chạy `install.sh`.
-
-</details>
-
-```bash
-git clone https://github.com/Inoji00/TNAC-.git 'TNAC+'
-cd 'TNAC+'
-sudo bash install.sh
-sudo bash tnac status
-```
-
-Khi được hỏi subnet, nhập CIDR chứa IPv4 của VM. Mở URL HTTPS trình cài hiển thị. Chạy `sudo bash tnac credentials` trong terminal riêng để lấy tài khoản khởi tạo và đổi mật khẩu sau khi đăng nhập.
-
-## Kiến trúc triển khai
-
-Ba điểm vào trên IP quản trị phục vụ ba nhu cầu riêng. Web Admin đọc Syslog qua volume gắn ở chế độ chỉ đọc.
+## Kiến trúc & Ranh giới mạng
 
 ```mermaid
 flowchart LR
-    Browser -->|HTTPS 8443| Proxy -->|Unix socket| Admin["Web Admin"]
-    Device -->|TACACS+ TCP 49| AAA
-    Device -->|Syslog UDP 514| Collector
-    AAA --> PG[(PostgreSQL)]
-    Admin --> PG
-    Collector --> Logs[(Syslog volume)]
-    Admin -->|read only| Logs
+    Admin["Trình duyệt Quản trị viên"] -- "HTTPS :8443" --> Appliance
+    Devices["Switch / Router / Firewall"] <-- "TACACS+ TCP :49 (AAA)" --> Appliance
+    Devices -- "Syslog UDP :514" --> Appliance
+    Appliance -- "SSH TCP :22 (Backup TOFU)" --> Devices
+    Appliance -- "HTTPS ra ngoài" --> Webhook["Slack / Mattermost"]
+
+    subgraph Appliance ["Máy chủ TNAC+ (Management VLAN / OOB)"]
+        Console["Giao diện Web & Phân quyền RBAC"]
+        AAA["Lõi TACACS+ AAA & Chính sách"]
+        Backup["Sao lưu cấu hình & So sánh Diff"]
+        Syslog["Bộ thu Device Syslog"]
+        Store[("Cơ sở dữ liệu mã hóa & Kho lưu trữ Log")]
+        Console --- Store
+        AAA --- Store
+        Backup --- Store
+        Syslog --- Store
+    end
 ```
 
-## Xác minh sau khi cài
-
-Kiểm tra sức khỏe container bằng `sudo bash tnac status`, sau đó đăng nhập Web Admin. Dùng tài khoản thử để mở một phiên SSH mới tới thiết bị đã đăng ký. Đối chiếu kết quả trong AAA logs. Muốn thấy từng lệnh, bật command accounting trên thiết bị. Với Syslog, gửi một sự kiện rồi tìm theo IP nguồn trong **Device Syslog**.
+### Luồng vận hành: Thay đổi cấu hình → Sao lưu → Báo cáo tuân thủ
 
 ```mermaid
-flowchart TD
-    S["Device AAA requests"] --> A["Authentication: check credentials"]
-    S --> E["EXEC authorization: resolve group mapping"]
-    S --> C["Command authorization: evaluate active policy"]
-    S --> R["Accounting: record session or command"]
+flowchart LR
+    Login["Kỹ sư SSH vào Switch"] --> Auth["Xác thực & Phân quyền TACACS+"]
+    Auth --> Cmd["Ghi nhận lệnh đổi cấu hình (Accounting)"]
+    Cmd --> Snap["Tự động chụp Backup SSH (TOFU + Che mật khẩu + Diff)"]
+    Snap --> Audit["Nhật ký & Báo cáo tuân thủ (CSV / HTML)"]
+    Audit --> Notify["Cảnh báo tức thì & Báo cáo định kỳ qua Webhook"]
 ```
 
-Thiết bị quyết định gửi loại yêu cầu nào. Cấp quyền EXEC qua ánh xạ nhóm có thể hoạt động độc lập với command authorization.
+---
 
-## Hướng dẫn
+## Cài đặt nhanh (Ubuntu 24.04 LTS)
 
-- [Cài đặt và xác minh HTTPS](INSTALL.vi.md)
-- [CLI vận hành và xử lý sự cố](OPERATIONS.vi.md)
-- [Kiểm soát bảo mật, bản vá CVE và phạm vi kiểm thử](SECURITY.vi.md)
-- [Nâng cấp appliance v1.0 đang sử dụng](UPGRADE.vi.md)
-- [Lịch sử phát hành](CHANGELOG.vi.md)
-- [Kết nối switch Cisco với TNAC+ (Anh–Việt)](CISCO-AAA.md)
-- [Triển khai và rollback Device Syslog](DEVICE-SYSLOG.md)
+**Yêu cầu:** Máy ảo Linux `amd64` (`Ubuntu 24.04 LTS`), `Python 3.12+` kèm `venv`, `Docker Engine` + `Buildx` + `Compose v2`, `git`, `unzip`, `iproute2` và 1 địa chỉ IPv4 trong mạng quản trị.
+
+<details>
+<summary>Cài đặt gói tiên quyết trên VM Ubuntu 24.04 LTS mới</summary>
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git unzip iproute2 python3 python3-venv
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+</details>
+
+### 1. Tải mã nguồn và cài đặt
+
+```bash
+git clone --branch v1.6.5 --depth 1 https://github.com/Inoji00/TNAC-.git TNAC
+cd TNAC
+sudo bash install.sh
+```
+
+*(Bạn có thể truyền thẳng dải mạng quản trị làm tham số, ví dụ `sudo bash install.sh 192.0.2.0/24`, hoặc tải gói cài đặt `TNAC-v1.6.5.zip` kèm checksum tại [GitHub Releases](https://github.com/Inoji00/TNAC-/releases).)*
+
+### 2. Kiểm tra dịch vụ & đăng nhập
+
+```bash
+sudo bash tnac status
+sudo bash tnac credentials
+```
+
+Chạy `credentials` trong terminal riêng tư, mở `https://<ip-quan-tri>:8443/`, đổi mật khẩu ban đầu và kiểm tra các dịch vụ đều xanh trên **Tổng quan (Overview)**.
+
+### 3. Kết nối thiết bị mạng đầu tiên
+
+1. Vào **Thiết bị mạng → Thiết bị (Devices)** để khai báo IPv4 nguồn và khóa TACACS+ dùng chung.
+2. Vào **Danh tính & Truy cập → Người dùng (Users)** để tạo tài khoản SSH switch và gán quyền EXEC tại **Quyền thiết bị (Device Permissions)**.
+3. Mở **Tích hợp → Tài liệu (Documentation)** ngay trên Web (hoặc xem [Hướng dẫn Cisco IOS AAA](docs/CISCO-AAA.vi.md)) để lấy mẫu lệnh dán vào switch, sau đó kiểm tra log tại **Nhật ký & Giám sát → AAA Logs**.
+
+---
+
+## Bảo mật & Kiểm chứng liên tục
+
+- **Phòng thủ nhiều lớp:** Kiểm tra RBAC & Phạm vi thiết bị ở tầng máy chủ trên mọi API, mã hóa bí mật lưu trữ (`AES-256-GCM`), băm mật khẩu Argon2id, Web Admin TLS 1.3 kèm đầy đủ HTTP security headers & chống CSRF, ghim khóa SSH TOFU cho sao lưu cấu hình, và xuất báo cáo chống XSS / CSV formula injection.
+- **Tự động kiểm tra trên mỗi phiên bản (CI):** Chạy toàn bộ kiểm thử Python, PostgreSQL thực, Docker Compose, TypeScript strict, UI kết hợp **Gitleaks**, **Semgrep OWASP SAST**, **Ruff Security (`S`)**, **pip-audit** và **Trivy** (`0 Critical / 0 High`).
+- Xem chi tiết nguyên tắc bảo mật & quy trình báo cáo lỗ hổng tại [SECURITY.vi.md](SECURITY.vi.md).
+
+---
+
+## Danh mục tài liệu
+
+| Chủ đề | Tiếng Việt | English |
+| --- | --- | --- |
+| **Cài đặt** | [Cài đặt trên Ubuntu](docs/INSTALL.vi.md) | [Install on Ubuntu](docs/INSTALL.md) |
+| **Cấu hình Switch AAA** | [Hướng dẫn Cisco IOS AAA](docs/CISCO-AAA.vi.md) | [Cisco IOS AAA Guide](docs/CISCO-AAA.md) |
+| **Device Syslog** | [Hướng dẫn Device Syslog](docs/DEVICE-SYSLOG.vi.md) | [Device Syslog Guide](docs/DEVICE-SYSLOG.md) |
+| **Vận hành hằng ngày** | [Vận hành, Cảnh báo & Khôi phục](docs/OPERATIONS.vi.md) | [Operations, Alerts & Recovery](docs/OPERATIONS.md) |
+| **Nâng cấp phiên bản** | [Hướng dẫn nâng cấp (`v1.6.5`)](docs/UPGRADE.vi.md) | [Upgrade Guide (`v1.6.5`)](docs/UPGRADE.md) |
+| **Bảo mật** | [Chính sách & Bảo mật](SECURITY.vi.md) | [Security & Hardening](SECURITY.md) |
+| **Kiểm thử & CI** | [Tái lập kiểm thử & Quét bảo mật](docs/TESTING.vi.md) | [Reproduce Tests & Scans](docs/TESTING.md) |
+| **Phát hành & Pháp lý** | [Lịch sử thay đổi](CHANGELOG.vi.md) · [Miễn trừ trách nhiệm](docs/DISCLAIMER.vi.md) · [Giấy phép MIT](LICENSE) | [Changelog](CHANGELOG.md) · [Disclaimer](docs/DISCLAIMER.md) |
+
+---
+
+## Góp ý & Báo lỗi
+
+- Lỗi vận hành & đề xuất tính năng: mở tại [GitHub Issues](https://github.com/Inoji00/TNAC-/issues) *(luôn che địa chỉ IP nội bộ, khóa dùng chung, mật khẩu và log nhạy cảm trước khi đăng)*.
+- Lỗ hổng bảo mật: báo cáo riêng tư qua [GitHub Security Advisories](https://github.com/Inoji00/TNAC-/security/advisories/new) — xem thêm [SECURITY.vi.md](SECURITY.vi.md).

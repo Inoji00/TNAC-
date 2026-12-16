@@ -1,52 +1,57 @@
-# TNAC+ security
+# Security Policy & Architecture
 
 **English** · [Tiếng Việt](SECURITY.vi.md)
 
-[Responsible use and disclaimer](DISCLAIMER.md)
+## Supported Versions
 
-> **[ARTEX (`BaaRai/ARTEX`) Pentest & Security Assurance (v1.4.2)](ARTEX-PENTEST.md)** · **0 Exploitable Vulns** · **0 Leaked Secrets** · **0 Critical / 0 High CVEs** · **546/546 PostgreSQL Tests Passing**
-> **[Security validation](SECURITY-VALIDATION.md)** · 66 focused security tests · 512 CI regression tests · 0 Critical / 0 High
+| Version | Security Updates |
+| --- | --- |
+| `v1.6.x` (latest: `v1.6.5`) | Actively maintained |
+| `< v1.6.0` | Upgrade to the latest `v1.6.x` release |
 
-## Security controls
+---
 
-- Web Admin uses TLS 1.3, `Secure` and `HttpOnly` cookies with `SameSite=Strict`, Origin and CSRF checks, and login rate limiting. Each fresh installation generates its own initial credentials.
-- Web Admin and TACACS+ use separate PostgreSQL roles. Installation generates secrets in Docker volumes. The application containers drop Linux capabilities and mount service configuration, database credentials and TLS keys read-only while serving traffic.
-- Slack settings and its queue use a separate private writable volume available to Web Admin and the host monitor. The webhook is stored in a mode-0600 file, omitted from GET responses and never included in the installation package. Configuration and test requests require administrator permission, Origin and CSRF checks. Delivery verifies HTTPS and rejects redirects and destinations outside the supported Slack webhook URL pattern.
-- PostgreSQL TCP/5432 stays internal. HTTPS/8443 and TACACS+/49 bind to the selected IPv4 address. Restrict these ports to management networks and device source IPs, respectively.
-- TCP/49 uses legacy TACACS+. Its obfuscation (MD5 + XOR, no modern AEAD integrity or forward secrecy) lacks modern confidentiality and integrity protection. Run it on a protected management network. [RFC 8907 §10](https://www.rfc-editor.org/rfc/rfc8907.html#section-10)
+## Reporting a Vulnerability
 
-### Recommended deployment hardening for TCP/49
+**Do not open a public GitHub issue for security vulnerabilities.**
 
-- **Isolate on Management VLAN / OOB:** Never expose TCP/49 to the public Internet or untrusted user VLANs. If switch traffic crosses a WAN or branch link, tunnel TCP/49 inside **IPsec** or **WireGuard**.
-- **Enforce strict firewall + source IPv4 allowlisting:** Restrict TCP/49 on the host firewall to known network-device management IPs (complementing TNAC+'s built-in default-deny IPv4 ACL) and restrict HTTPS/8443 to administrator workstations only.
-- **Use strong, zone-scoped shared secrets:** Generate random secrets of **16–24+ ASCII characters**. Use per-device secrets for critical Core/Firewall devices, and separate **Device Groups** by security zone (e.g., per branch or campus) to limit blast radius if a single switch configuration is exposed.
+Please report security issues privately using **[GitHub Private Vulnerability Reporting](https://github.com/Inoji00/TNAC-/security/advisories/new)**.
 
-## Historical candidate patch status
+Include:
+- Affected release version or commit SHA.
+- Clear steps to reproduce and estimated impact.
+- Redacted sample logs or configuration (never include real passwords, TACACS+ shared keys, webhook URLs, private certificates, or internal network addresses).
 
-The following results belong to earlier candidate images. The v1.1.0 image has not been rebuilt or rescanned during this publication; evaluate the exact deployed image separately.
+---
 
-| Component | Change in source | Candidate image test results |
-| --- | --- | --- |
-| Python and OS | Move the TNAC+ image to Python 3.12 on Debian Trixie. | Trivy reported 0 Critical and 47 High findings on the TNAC+ r2 candidate. |
-| `zlib1g` | Upgrade to the Debian patched version or newer during build and enforce the minimum version. | Trivy no longer detected CVE-2026-85091 on the TNAC+ r2 candidate. [Debian Security Tracker](https://security-tracker.debian.org/tracker/CVE-2026-85091) |
-| PostgreSQL and `gosu` | Upgrade to PostgreSQL 16.16 on Alpine 3.23, pin the base image digest, and drop to UID 70 through `su-exec` at startup. | Image-layer scanning still reported 1 Critical and 25 High findings at the old `gosu` path. A scan of the exported filesystem reported 0 Critical and 0 High after verifying that the symlink resolves to `su-exec`. [Go advisory](https://pkg.go.dev/vuln/GO-2026-4337) |
+## Deployment Hardening Requirements
 
-## v1.1.1 verification
+TNAC+ is designed for **isolated Management VLAN / Out-of-Band (OOB)** environments:
 
-TNAC uses Alpine 3.23. PostgreSQL uses `su-exec` and the published image excludes the layer containing the superseded Go `gosu` binary. Use the Trivy report for the exact commit in GitHub Actions.
+1. **Network Isolation:** Restrict inbound `TCP/49` (TACACS+) and `UDP/514` (Device Syslog) strictly to managed network device subnets, and restrict `HTTPS/8443` (Web Admin) strictly to administrator management workstations or VPNs. Never expose any TNAC+ port directly to the public Internet.
+2. **Protocol Considerations (RFC 8907):** Classic TACACS+ uses MD5-based body obfuscation rather than TLS. Keep `TCP/49` traffic inside a trusted management network, IPsec tunnel, or OOB segment, and assign unique high-entropy shared keys per device or device group.
+3. **Web Admin TLS:** Replace the default installation certificate with a certificate issued by your internal PKI / trusted CA using `sudo bash tnac rebind` (see [Operations](docs/OPERATIONS.md)).
+4. **Device Recovery:** Always maintain a verified local console/OOB recovery account on every switch, router, and firewall before enabling TACACS+ authentication or authorization.
+5. **Backups & Secrets:** Protect PostgreSQL backups and alert configuration volumes with restricted access and encryption at rest.
 
-## Test coverage and open items
+---
 
-The candidate images passed PostgreSQL initialization, restart, and dump/restore checks, schema migrations, TCP/49 readiness, and direct HTTPS access to Web Admin. Login, logout, and rejection of the revoked session cookie were verified. AAA on physical switches and HTTPS through the proxy remain unverified for these candidates.
+## Security Controls Overview (`v1.6.5`)
 
-The scan counts above apply to the candidate images. A fresh online build can resolve newer Python base layers and dependencies. Scan the exact image IDs that you deploy and record remaining findings. CVE reports can include image names and environment details. Share a redacted report privately with the maintainer.
+- **Authentication & Sessions:** Argon2id password hashing, strong password policy enforcement, automatic temporary lockout on repeated failed attempts, constant-time token checks, `HttpOnly` + `Secure` + `SameSite=Strict` session cookies, strict same-origin and CSRF token verification on state-changing requests, and rate limiting.
+- **Authorization & Tenant / Scope Isolation:** Least-privilege database roles, server-side RBAC feature gates on every Web API, strict **Device Group / Device IP scoping** across Devices, Config Backups, Dashboard, AAA Logs, Syslog, and Compliance Reports, and conditional UI rendering with zero hidden privileged DOM elements.
+- **Secrets & Config Backup Protection:** AES-256-GCM encryption for stored TACACS+ keys and SSH backup credentials, write-only secret handling on standard list APIs, **SSH Trust-On-First-Use (TOFU)** host-key pinning with MITM rejection, legacy weak SSH algorithms disabled by default, bounded memory stream limits, and automatic secret redaction (`<REDACTED>`) prior to snapshot storage.
+- **Web & Export Defenses:** TLS 1.3 Web Admin, strict HTTP security headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`), XSS-escaped HTML reports, and spreadsheet formula-injection neutralization on all CSV exports.
+- **Outbound Webhook Safety:** Strict HTTPS-only webhook validation, no HTTP redirects, host allowlisting for self-hosted Mattermost instances, redacted error summaries, and non-blocking delivery isolation.
 
-## Reproducible validation
+---
 
-The committed [tests](tests/) and [GitHub Actions workflow](.github/workflows/ci.yml) are the reproducible evidence. See [TESTING.md](TESTING.md) for clean-checkout commands, test scope, artifact locations and scan policy. CI builds both runtime images, runs Linux socket/TLS tests, full regression with disposable PostgreSQL, packaged-console checks and Compose smoke tests, and scans both complete images with Trivy.
+## Automated Security Verification
 
-Use the [run for the exact commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml). JSON evidence separates passed, skipped, excluded and failed cases. The HIGH/CRITICAL gate includes unfixed findings and fails when a scan report is unavailable. Old candidate counts and exported-filesystem results above do not satisfy this gate. This document does not claim that the current images are free of CVEs.
+Every commit and tagged release is verified through the [Tests and image security](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) workflow:
 
-The earlier “424 tests passed” statement described a local, partial run whose test sources were omitted from the original publication. It is not a reproducible CI result and is superseded by commit-linked workflow reports. The immutable v1.1.0 tag and installer ZIP have not been rewritten; the new test infrastructure is on main.
+- **Static & Secret Analysis:** **Gitleaks** secret scanning, **Semgrep** OWASP Top 10 SAST (Python & TypeScript), and **Ruff Security (`S`)** linting.
+- **Dependency & Container Scanning:** **pip-audit** for Python dependencies and **Trivy** vulnerability scanning on both built application and PostgreSQL container images with a strict **`0 Critical / 0 High`** release gate.
+- **Functional & Security Regression Tests:** Automated unit, real PostgreSQL integration, Docker Compose smoke, TypeScript strict, and Console UI regression suites.
 
-Operator evidence of Slack authentication/authorization/accounting/lock notifications remains separate from CI. Software tests do not certify physical-device interoperability or guarantee a 3–5 second external delivery deadline.
+See [Reproduce Tests & Scans](docs/TESTING.md) to run these checks locally against any commit or release.

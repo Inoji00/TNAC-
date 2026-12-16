@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report a non-security defect in TNAC+
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **OPSEC Reminder:** Never paste real internal IP addresses, TACACS+ shared keys, passwords, SSH keys, TLS private keys, or Webhook URLs. Replace IPs with RFC 5737 examples (`192.0.2.x`, `198.51.100.x`).
+        For security vulnerabilities, use [GitHub Private Vulnerability Reporting](https://github.com/Inoji00/TNAC-/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: TNAC+ Version
+      placeholder: "e.g. v1.6.5"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Host OS & Network Device (if applicable)
+      placeholder: "e.g. Ubuntu 24.04 LTS / Cisco Catalyst IOS 15.2"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Clear steps to reproduce the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted Logs or Screenshots
+      description: Confirm all secrets, usernames, and private IPs have been redacted.

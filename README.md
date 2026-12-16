@@ -1,108 +1,140 @@
-# TNAC+ v1.6.4
+# TNAC+
 
 **English** · [Tiếng Việt](README.vi.md)
 
-[MIT License](LICENSE) · [Responsible use and disclaimer](DISCLAIMER.md)
+[![Release](https://img.shields.io/github/v/release/Inoji00/TNAC-?style=flat-square&color=4f6bed)](https://github.com/Inoji00/TNAC-/releases)
+[![CI & Security Gate](https://img.shields.io/github/actions/workflow/status/Inoji00/TNAC-/ci.yml?branch=main&style=flat-square&label=CI%20%26%20Security)](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Ubuntu-24.04%20LTS%20%7C%20Docker%20Compose%20v2-38bdf8?style=flat-square)](#quick-start-ubuntu-2404-lts)
 
-TNAC+ gives network engineers a web console to manage device access, back up and diff switch configurations, review administrator sessions and search operational Syslog. Operators can send alerts to Slack or Mattermost.
-
-**[Artex Pentest & Security Assurance](ARTEX-PENTEST.md)** · **[Security validation](SECURITY-VALIDATION.md)** · [CI results by commit](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) · [Reproduce tests and image scans](TESTING.md)
-
-> [!TIP]
-> **Continuous CI Security Verification:** Every commit and release is automatically verified in [GitHub Actions](https://github.com/Inoji00/TNAC-/actions/workflows/ci.yml) using **Gitleaks** (secret scan), **Semgrep** (SAST Python/JS/TS/OWASP Top 10), **Ruff Bandit (`S`)**, **pip-audit**, **Trivy** (0 Critical / 0 High container CVEs), and **560+ real PostgreSQL & security tests** (public scan artifacts uploaded per run). An additional autonomous **[ARTEX](https://github.com/BaaRai/ARTEX)** pentest report covers **`v1.4.2`** in **[ARTEX-PENTEST.md](ARTEX-PENTEST.md)**; features added from `v1.5.0+` (Web RBAC, Switch Config SSH Backup) are verified via the continuous CI scanners and regression suite above. Always deploy TNAC+ inside an isolated Management VLAN / OOB network — do not expose TCP/49 or HTTPS/8443 directly to the public Internet.
-
-### What's New in v1.6.0
-- **Switch Config Auto-Backup & Diff (`041_config_backups.sql`):** Scheduled daily SSH backups and automatic on-change snapshots triggered by TACACS+ command accounting (`configure terminal`, `write memory`, `commit`) with operator attribution, AES-256-GCM encrypted SSH credentials, automatic `<REDACTED>` secret masking, SHA-256 deduplication, and an interactive `+`/`-` Diff & `.cfg` viewer.
-- **Full End-to-End Device Scope RBAC:** Device-scoped Web Console accounts are now strictly filtered across **Overview Dashboard**, **Devices**, **Device Groups**, **Config Backups**, **AAA Logs**, **Accounting**, **Reports**, and **Device Syslog**.
-- **Custom Neumorphism Soft UI (Light & Dark Mode):** Line-free Overview Dashboard with `24h / 7d / 30d` synchronized AAA Activity and Top Failed Auth, seamless animated accordion sidebar, and unified compact enterprise list pages.
+**TNAC+** is a self-hosted **TACACS+ AAA**, **Switch Config Auto-Backup**, **Compliance Reporting**, and **Device Syslog** appliance for network infrastructure teams. It runs locally on Ubuntu via Docker Compose with a bilingual (English / Vietnamese) HTTPS administration console.
 
 > [!IMPORTANT]
-> **Cisco switch integration verified.** TNAC+ has been tested on a Cisco Catalyst 2960X in the lab for TACACS+ sign-in, EXEC authorization, session and command accounting, and receipt of operational Syslog. Compatibility depends on the switch model, OS, firmware and configuration.
->
-> **Need help integrating another vendor?** If you cannot get it working, email **[lehoangtuansang@gmail.com](mailto:lehoangtuansang@gmail.com)** with the vendor, model, OS/firmware, desired feature and a redacted error or log sample. These reports help resolve integration issues, broaden tested coverage and improve TNAC+ for everyone.
+> **Deployment Boundary & Interoperability:** Deploy TNAC+ strictly inside an isolated **Management VLAN** or **Out-of-Band (OOB)** network — never expose TACACS+ (`TCP/49`), Syslog (`UDP/514`), or Web Admin (`HTTPS/8443`) directly to the public Internet. Verified on lab **Cisco Catalyst 2960X** hardware; always validate AAA policies and retain an independent local console/OOB recovery account before production cutover.
 
-> [!WARNING]
-> **TACACS+ TCP/49 Deployment Hardening:** Legacy TACACS+ (TCP/49, [RFC 8907 §10](https://www.rfc-editor.org/rfc/rfc8907.html#section-10)) uses MD5/XOR obfuscation rather than TLS. Always run TCP/49 inside an isolated **Management VLAN / OOB network** (or **IPsec / WireGuard** over WAN), restrict TCP/49 and HTTPS/8443 on your firewall, and use **16–24+ char random secrets** separated by security zone. See [SECURITY.md](SECURITY.md) for details.
+---
 
-## Fresh installation on Ubuntu
+## Core Capabilities (`v1.6.5`)
 
-Clone the default branch below for the current installer.
+| Area | What TNAC+ Provides |
+| --- | --- |
+| **TACACS+ AAA & Policy Engine** | Authentication, EXEC & Command Authorization, and Command Accounting (`TCP/49`) with versioned policies, approval workflow, offline simulation, and **Device Access Groups** (encrypted shared secrets & inherited privilege mappings). |
+| **Granular Web RBAC & Device Scope** | Unified account model (`Admin`, `Read-Only`, `Custom`) with per-module feature permissions and strict **Device Group / Device IP isolation** enforced across Dashboard, Devices, Config Backups, AAA Logs, Syslog, and Compliance Reports. |
+| **Switch Config Auto-Backup & Diff** | Scheduled daily snapshots and automatic **on-change backups** triggered by TACACS+ config commands, with **SSH TOFU host-key pinning**, automatic secret redaction (`<REDACTED>`), deduplication, and interactive line-by-line **Config Diff** (`Cisco IOS/IOS-XE`, `Aruba OS-CX`, `FortiGate`, `Generic`). |
+| **Compliance Reports (CSV / HTML / Webhook)** | Weekly (`7d`) and Monthly (`30d`) compliance summaries covering auth pass/fail rates, top failed logins, redacted configuration changes, backup health, and restricted accounts — exportable as spreadsheet-safe **CSV**, standalone **HTML**, or scheduled **Slack / Mattermost** digests. |
+| **Standalone Device Syslog** | Operational IPv4 Syslog collection (`UDP/514`) for managed and unmanaged switches, routers, and firewalls with device profiles, searchable Web console view, 30-day retention, and daily archives. |
+| **Slack & Mattermost Alerts** | Near-realtime notifications for logins, redacted commands, account lockouts, auth failure bursts, and host/service health thresholds over verified outbound HTTPS. |
+| **Modern Bilingual Console** | Light & Dark Neumorphism Web UI (`HTTPS/8443`), full **English / Tiếng Việt** support, contextual `i` help tips, and a built-in **Integrations → Documentation** hub with a live Switch CLI generator. |
 
-Use an amd64 Ubuntu VM (**Ubuntu 24.04 LTS** recommended, which includes Python 3.12) with Python 3.12 or later and `venv`, Docker Engine, Buildx, Compose v2, and a management IPv4 address. The VM needs Internet access to fetch base images and dependencies.
+---
 
-<details>
-<summary><strong>Missing prerequisites?</strong> Click to install Python 3.12+ (<code>venv</code>), <code>git</code>, and Docker Engine / Buildx / Compose v2 on Ubuntu</summary>
-
-```bash
-# 1. Install base packages (Python 3.12+, venv, git, unzip, iproute2, curl)
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl gnupg git unzip iproute2 python3 python3-venv python3-pip
-
-# 2. Add Docker's official APT repository and install Docker Engine + Buildx + Compose v2
-sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-sudo chmod a+r /etc/apt/keyrings/docker.asc
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" \
-  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-sudo apt-get update
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-sudo systemctl enable --now docker
-
-# 3. Verify all prerequisites (Python must be >= 3.12)
-python3 --version
-docker --version
-docker buildx version
-docker compose version
-```
-
-> If you are on Ubuntu 22.04 LTS (which ships with Python 3.10), upgrade to **Ubuntu 24.04 LTS** or install Python 3.12 (`python3.12` + `python3.12-venv`) before running `install.sh`.
-
-</details>
-
-```bash
-git clone https://github.com/Inoji00/TNAC-.git 'TNAC+'
-cd 'TNAC+'
-sudo bash install.sh
-sudo bash tnac status
-```
-
-When prompted, enter the CIDR containing the VM's IPv4 address. Open the HTTPS URL shown by the installer. Run `sudo bash tnac credentials` in a private terminal to retrieve the initial credentials, then change the password after signing in.
-
-## Deployment architecture
-
-Three endpoints on the management IP serve different clients. Web Admin reads Syslog through a read-only volume mount.
+## Architecture & Traffic Boundaries
 
 ```mermaid
 flowchart LR
-    Browser -->|HTTPS 8443| Proxy -->|Unix socket| Admin["Web Admin"]
-    Device -->|TACACS+ TCP 49| AAA
-    Device -->|Syslog UDP 514| Collector
-    AAA --> PG[(PostgreSQL)]
-    Admin --> PG
-    Collector --> Logs[(Syslog volume)]
-    Admin -->|read only| Logs
+    Admin["Network Admin Browser"] -- "HTTPS :8443" --> Appliance
+    Devices["Switches / Routers / Firewalls"] <-- "TACACS+ TCP :49 (AAA)" --> Appliance
+    Devices -- "Syslog UDP :514" --> Appliance
+    Appliance -- "SSH TCP :22 (TOFU Backup)" --> Devices
+    Appliance -- "Outbound HTTPS" --> Webhook["Slack / Mattermost"]
+
+    subgraph Appliance ["TNAC+ Appliance (Management VLAN / OOB)"]
+        Console["Web Console & RBAC"]
+        AAA["TACACS+ AAA & Policy Engine"]
+        Backup["Config Backup & Diff"]
+        Syslog["Device Syslog Collector"]
+        Store[("Encrypted Database & Log Archive")]
+        Console --- Store
+        AAA --- Store
+        Backup --- Store
+        Syslog --- Store
+    end
 ```
 
-## Verify the installation
-
-Check container health with `sudo bash tnac status`, then sign in to Web Admin. Use a test account to open a new SSH session to a registered device and check its authentication result in AAA logs. Enable command accounting on the device to see individual commands. For Syslog, send an event and search for its source IP in **Device Syslog**.
+### Change, Backup & Compliance Loop
 
 ```mermaid
-flowchart TD
-    S["Device AAA requests"] --> A["Authentication: check credentials"]
-    S --> E["EXEC authorization: resolve group mapping"]
-    S --> C["Command authorization: evaluate active policy"]
-    S --> R["Accounting: record session or command"]
+flowchart LR
+    Login["Engineer SSH Login"] --> Auth["TACACS+ AuthN & AuthZ"]
+    Auth --> Cmd["Config Change Recorded (Accounting)"]
+    Cmd --> Snap["Auto SSH Config Backup (TOFU + Redact + Diff)"]
+    Snap --> Audit["Audit Trail & Compliance Report (CSV / HTML)"]
+    Audit --> Notify["Slack / Mattermost Alert & Scheduled Digest"]
 ```
 
-Device configuration determines which requests are sent. EXEC access through a group mapping can operate independently of command authorization.
+---
 
-## Guides
+## Quick Start (Ubuntu 24.04 LTS)
 
-- [Installation and HTTPS verification](INSTALL.md)
-- [Operations CLI and troubleshooting](OPERATIONS.md)
-- [Security controls, CVE patch status, and test coverage](SECURITY.md)
-- [Upgrade an existing v1.0 appliance](UPGRADE.md)
-- [Release history](CHANGELOG.md)
-- [Connect a Cisco switch to TNAC+ (English / Tiếng Việt)](CISCO-AAA.md)
-- [Device Syslog deployment and rollback](DEVICE-SYSLOG.md)
+**Requirements:** `amd64` Linux VM (`Ubuntu 24.04 LTS`), `Python 3.12+` with `venv`, `Docker Engine` + `Buildx` + `Compose v2`, `git`, `unzip`, `iproute2`, and a dedicated Management IPv4 address.
+
+<details>
+<summary>Install prerequisites on a fresh Ubuntu 24.04 LTS VM</summary>
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git unzip iproute2 python3 python3-venv
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+</details>
+
+### 1. Clone and install
+
+```bash
+git clone --branch v1.6.5 --depth 1 https://github.com/Inoji00/TNAC-.git TNAC
+cd TNAC
+sudo bash install.sh
+```
+
+*(You can also pass your management subnet directly, e.g. `sudo bash install.sh 192.0.2.0/24`, or download the verified `TNAC-v1.6.5.zip` archive from [GitHub Releases](https://github.com/Inoji00/TNAC-/releases).)*
+
+### 2. Verify services & sign in
+
+```bash
+sudo bash tnac status
+sudo bash tnac credentials
+```
+
+Run `credentials` in a private terminal, open `https://<your-mgmt-ip>:8443/`, change the initial password, and verify all services report healthy on **Overview**.
+
+### 3. Onboard your first switch
+
+1. Open **Network Devices → Devices** to register the switch source IPv4 and TACACS+ shared secret.
+2. Open **Identity & Access → Users** to create a device user and assign EXEC privileges under **Device Permissions**.
+3. Open **Integrations → Documentation** (or [Cisco IOS AAA Guide](docs/CISCO-AAA.md)) to copy the CLI template for your switch, then verify logins in **Logs & Monitoring → AAA Logs**.
+
+---
+
+## Security & Continuous Assurance
+
+- **Defense-in-Depth:** Server-side RBAC & Device Scope enforcement on every API, encrypted secrets at rest (`AES-256-GCM`), Argon2id password hashing, TLS 1.3 Web Admin with strict security headers & CSRF protection, SSH TOFU host-key pinning for switch backups, and spreadsheet/XSS-safe report exports.
+- **Automated CI Verification:** Every push and release runs automated Python, real PostgreSQL, Docker Compose, TypeScript strict, and UI tests alongside **Gitleaks**, **Semgrep OWASP SAST**, **Ruff Security (`S`)**, **pip-audit**, and **Trivy** (`0 Critical / 0 High`).
+- See [SECURITY.md](SECURITY.md) for deployment hardening, security architecture, and private vulnerability reporting.
+
+---
+
+## Documentation Hub
+
+| Category | English | Tiếng Việt |
+| --- | --- | --- |
+| **Installation** | [Install on Ubuntu](docs/INSTALL.md) | [Cài đặt trên Ubuntu](docs/INSTALL.vi.md) |
+| **Switch AAA Setup** | [Cisco IOS AAA Guide](docs/CISCO-AAA.md) | [Hướng dẫn Cisco IOS AAA](docs/CISCO-AAA.vi.md) |
+| **Device Syslog** | [Device Syslog Guide](docs/DEVICE-SYSLOG.md) | [Hướng dẫn Device Syslog](docs/DEVICE-SYSLOG.vi.md) |
+| **Day-2 Operations** | [Operations, Alerts & Recovery](docs/OPERATIONS.md) | [Vận hành, Cảnh báo & Khôi phục](docs/OPERATIONS.vi.md) |
+| **Upgrading** | [Upgrade Guide (`v1.6.5`)](docs/UPGRADE.md) | [Hướng dẫn nâng cấp (`v1.6.5`)](docs/UPGRADE.vi.md) |
+| **Security Policy** | [Security & Hardening](SECURITY.md) | [Chính sách & Bảo mật](SECURITY.vi.md) |
+| **Verification & CI** | [Reproduce Tests & Scans](docs/TESTING.md) | [Tái lập kiểm thử & Quét bảo mật](docs/TESTING.vi.md) |
+| **Releases & Legal** | [Changelog](CHANGELOG.md) · [Disclaimer](docs/DISCLAIMER.md) · [MIT License](LICENSE) | [Lịch sử thay đổi](CHANGELOG.vi.md) · [Miễn trừ trách nhiệm](docs/DISCLAIMER.vi.md) |
+
+---
+
+## Feedback & Issue Reporting
+
+- Bug reports & feature requests: [GitHub Issues](https://github.com/Inoji00/TNAC-/issues) *(always redact IPs, shared keys, passwords, and logs before posting)*.
+- Security vulnerabilities: Report privately via [GitHub Security Advisories](https://github.com/Inoji00/TNAC-/security/advisories/new) — see [SECURITY.md](SECURITY.md).

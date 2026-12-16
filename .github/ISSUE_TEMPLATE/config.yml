@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/Inoji00/TNAC-/security/advisories/new
+    about: Do not report security flaws publicly. Use GitHub Private Vulnerability Reporting instead.
+  - name: Documentation & Guides
+    url: https://github.com/Inoji00/TNAC-#documentation-hub
+    about: Installation, Cisco AAA setup, Device Syslog, Operations, and Upgrade guides.

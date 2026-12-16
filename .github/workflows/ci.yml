@@ -256,7 +256,7 @@ jobs:
         run: |
           archive="TNAC-${RELEASE_TAG}.zip"
           git archive --format=zip --prefix='TNAC+/' --output="$archive" HEAD -- \
-            '*.md' LICENSE .dockerignore pyproject.toml Dockerfile Dockerfile.postgres \
+            ':(top,glob)*.md' docs LICENSE .dockerignore pyproject.toml Dockerfile Dockerfile.postgres \
             docker-compose.yml docker-compose.admin.yml docker-compose.initialize.yml \
             install.sh tnac src migrations \
             scripts/container_names.py scripts/deployment_snapshot.py scripts/enable_device_syslog.sh \
