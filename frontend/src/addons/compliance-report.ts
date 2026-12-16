@@ -72,25 +72,30 @@ export function TnacComplianceReportPanel({
   const [error, setError] = useState<string>("");
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
 
-  async function loadReport(targetWin: ComplianceWindow): Promise<void> {
+  useEffect(() => {
+    let alive = true;
     setLoading(true);
     setError("");
-    try {
-      const res = await fetch(
-        `/api/compliance-report?window=${encodeURIComponent(targetWin)}&format=json`,
-        { credentials: "same-origin", cache: "no-store" },
-      );
-      if (!res.ok) throw Error();
-      setReport((await res.json()) as ComplianceReportData);
-    } catch {
-      setError(t("Unable to load compliance report."));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadReport(win);
+    fetch(
+      `/api/compliance-report?window=${encodeURIComponent(win)}&format=json`,
+      { credentials: "same-origin", cache: "no-store" },
+    )
+      .then((res) => {
+        if (!res.ok) throw Error();
+        return res.json() as Promise<ComplianceReportData>;
+      })
+      .then((json) => {
+        if (alive) setReport(json);
+      })
+      .catch(() => {
+        if (alive) setError(t("Unable to load compliance report."));
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
   }, [win]);
 
   useEffect(() => {

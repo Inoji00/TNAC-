@@ -9,9 +9,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
+from uuid import UUID
 from tacacs_appliance.admin_api import AdminApi, COOKIE_NAME
 from tacacs_appliance.alert_storage import AlertStorage, DEFAULTS
 from tacacs_appliance.compliance_report import (
+    _csv_cell,
+    collect_compliance_data,
     format_webhook_summary,
     render_csv,
     render_html,
@@ -137,6 +140,54 @@ class ComplianceReportTests(unittest.TestCase):
         self.assertIn("'=cmd|' /C calc'!A0", csv_text)
         self.assertIn("'@disabled_user", csv_text)
         self.assertIn("TNAC+ Compliance Report", csv_text)
+        self.assertTrue(_csv_cell("\t=1+1").startswith("'"))
+        self.assertTrue(_csv_cell("  +SUM(A1:A2)").startswith("'"))
+
+    def test_collect_compliance_data_enforces_scope_and_unchanged_backups(self):
+        executed_sql = []
+
+        class _Cursor:
+            def __init__(self, rows):
+                self._rows = rows
+
+            def fetchone(self):
+                return self._rows[0] if self._rows else None
+
+            def fetchall(self):
+                return list(self._rows)
+
+        class _FakeConn:
+            def execute(self, sql, params=None):
+                executed_sql.append((sql, params))
+                if "SELECT now()" in sql:
+                    return _Cursor(
+                        [(datetime(2026, 12, 16, 8, 0, tzinfo=timezone.utc),)]
+                    )
+                if "FROM audit_events" in sql and "WITH failed AS" in sql:
+                    return _Cursor([(None, None, None, None, 0, 0, 0)])
+                if "FROM audit_events" in sql:
+                    return _Cursor([(10, 2)])
+                if "FROM accounting_records" in sql:
+                    return _Cursor([])
+                if "FROM device_config_snapshots" in sql:
+                    return _Cursor([(5, 1)])
+                raise AssertionError(f"Unexpected SQL for scoped caller: {sql}")
+
+        report = collect_compliance_data(
+            _FakeConn(),
+            UUID("00000000-0000-0000-0000-000000000001"),
+            window="7d",
+            allowed_addresses={"192.0.2.10"},
+        )
+        self.assertTrue(report["scoped"])
+        self.assertEqual(report["summary"]["config_backups_ok"], 5)
+        self.assertEqual(report["summary"]["total_users"], 0)
+        self.assertEqual(report["restricted_accounts"], [])
+        self.assertEqual(report["summary"]["admin_audit_events"], 0)
+        self.assertTrue(
+            any("status IN ('ok', 'unchanged')" in sql for sql, _ in executed_sql)
+        )
+        self.assertFalse(any("FROM users" in sql for sql, _ in executed_sql))
 
     def test_render_html_escapes_script_tags(self):
         html_text = render_html(SAMPLE_REPORT)
@@ -186,6 +237,22 @@ class ComplianceReportTests(unittest.TestCase):
         self.assertEqual(state.get("compliance_id"), "abc123")
         self.assertEqual(len(state.get("pending", [])), 1)
         self.assertEqual(state["pending"][0]["key"], "compliance:abc123")
+
+    def test_slack_monitor_scheduled_compliance_deduplicates_per_period(self):
+        mon_morning = datetime(2026, 12, 14, 1, 30, tzinfo=timezone.utc).timestamp()
+        state = {}
+        config = {
+            "enabled": True,
+            "events": [],
+            "compliance_schedule": "weekly",
+        }
+        facts = {"compliance_summary": "📊 Compliance Report · Weekly (7d)"}
+        slack_monitor.evaluate(config, state, {}, facts, mon_morning)
+        self.assertEqual(len(state["pending"]), 1)
+        self.assertTrue(state["last_compliance_period"].startswith("weekly:2026-W"))
+        # Calling again in the same period must not enqueue a duplicate
+        slack_monitor.evaluate(config, state, {}, facts, mon_morning + 300)
+        self.assertEqual(len(state["pending"]), 1)
 
     @unittest.skipIf(sys.platform == "win32", "fcntl lock is POSIX-only")
     def test_alert_storage_compliance_schedule_and_queue(self):
@@ -263,7 +330,11 @@ class ComplianceAndLevelZeroApiTests(unittest.TestCase):
         self.assertEqual(status, "200 OK")
         self.assertEqual(json.loads(body)["window"], "7d")
         compliance.generate.assert_called_with(
-            "user-1", window="7d", allowed_addresses={"192.0.2.10"}
+            "user-1",
+            window="7d",
+            allowed_addresses={"192.0.2.10"},
+            include_accounts=False,
+            include_admin_audit=False,
         )
 
         status, headers, body = _call_api(

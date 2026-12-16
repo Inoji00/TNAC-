@@ -857,7 +857,7 @@ class AdminApi:
 
         if method != "GET":
             return respond("405 Method Not Allowed", {"error": "method not allowed"})
-        allowed_web, _, _, allowed_ips = self._web_gate(user_id, "logs.aaa.view")
+        allowed_web, profile, _, allowed_ips = self._web_gate(user_id, "logs.aaa.view")
         if not allowed_web or not self._permissions(user_id, "audit.read"):
             return respond("403 Forbidden", {"error": "permission denied"})
         try:
@@ -878,6 +878,11 @@ class AdminApi:
             extra = (
                 {"allowed_addresses": allowed_ips} if allowed_ips is not None else {}
             )
+            if profile is not None:
+                if not profile.has("identity.view"):
+                    extra["include_accounts"] = False
+                if not profile.has("logs.audit.view"):
+                    extra["include_admin_audit"] = False
             report = self._compliance_reports.generate(user_id, window=window, **extra)
             if fmt == "csv":
                 return respond_download(
@@ -1235,17 +1240,14 @@ class AdminApi:
                     ),
                 )
             if allowed_ips is not None:
-                try:
-                    return respond(
-                        "200 OK",
-                        self._identities.list_users(
-                            user_id,
-                            fields.get("after", [None])[0],
-                            allowed_addresses=allowed_ips,
-                        ),
-                    )
-                except TypeError:
-                    pass
+                return respond(
+                    "200 OK",
+                    self._identities.list_users(
+                        user_id,
+                        fields.get("after", [None])[0],
+                        allowed_addresses=allowed_ips,
+                    ),
+                )
             return respond(
                 "200 OK",
                 self._identities.list_users(user_id, fields.get("after", [None])[0]),

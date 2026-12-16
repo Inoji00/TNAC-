@@ -351,7 +351,12 @@ def process(
         validate_webhook(config["webhook_url"])
         state = storage.read_file("state.json", {})
         if state.get("revision") != config.get("revision"):
-            state = {"revision": config.get("revision")}
+            preserved = {
+                k: state[k]
+                for k in ("last_compliance_period", "compliance_id")
+                if k in state
+            }
+            state = {"revision": config.get("revision"), **preserved}
         if facts is not None and facts.get(
             "config_revision", config.get("revision")
         ) != config.get("revision"):

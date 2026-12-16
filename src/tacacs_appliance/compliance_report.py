@@ -29,7 +29,10 @@ def _csv_cell(value: object) -> str:
     """Neutralize spreadsheet formula injection (CWE-1236) in CSV cells."""
     text = "" if value is None else str(value)
     text = text.replace("\r", " ").replace("\n", " ")
-    if text and text[0] in _FORMULA_PREFIXES:
+    stripped = text.lstrip(" \t")
+    if text and (
+        text[0] in _FORMULA_PREFIXES or (stripped and stripped[0] in _FORMULA_PREFIXES)
+    ):
         return "'" + text
     return text
 
@@ -45,6 +48,8 @@ def collect_compliance_data(
     window: str = "7d",
     *,
     allowed_addresses=None,
+    include_accounts: bool = True,
+    include_admin_audit: bool = True,
 ) -> dict:
     """Collect tenant-scoped compliance metrics inside an active read-only transaction."""
     if window not in VALID_WINDOWS:
@@ -132,7 +137,7 @@ def collect_compliance_data(
         snap_clause = " AND host(device_address) = ANY(%s::text[])" if scoped else ""
         snap_params = (tenant, addr_list) if scoped else (tenant,)
         snap_row = connection.execute(
-            "SELECT count(*) FILTER (WHERE status='ok'),"
+            "SELECT count(*) FILTER (WHERE status IN ('ok', 'unchanged')),"
             " count(*) FILTER (WHERE status='error')"
             " FROM device_config_snapshots"
             " WHERE tenant_id=%s AND captured_at BETWEEN now()-"
@@ -145,37 +150,42 @@ def collect_compliance_data(
             backups_ok = int(snap_row[0] or 0)
             backups_error = int(snap_row[1] or 0)
 
-    # 5. Locked & disabled accounts
-    user_counts = connection.execute(
-        "SELECT count(*),"
-        " count(*) FILTER (WHERE locked),"
-        " count(*) FILTER (WHERE NOT enabled)"
-        " FROM users WHERE tenant_id=%s AND NOT deleted",
-        (tenant,),
-    ).fetchone()
-    total_users = int(user_counts[0] or 0) if user_counts else 0
-    locked_count = int(user_counts[1] or 0) if user_counts else 0
-    disabled_count = int(user_counts[2] or 0) if user_counts else 0
+    # 5. Locked & disabled accounts (unscoped + identity-authorized only)
+    total_users = 0
+    locked_count = 0
+    disabled_count = 0
+    restricted_accounts = []
+    if not scoped and include_accounts:
+        user_counts = connection.execute(
+            "SELECT count(*),"
+            " count(*) FILTER (WHERE locked),"
+            " count(*) FILTER (WHERE NOT enabled)"
+            " FROM users WHERE tenant_id=%s AND NOT deleted",
+            (tenant,),
+        ).fetchone()
+        total_users = int(user_counts[0] or 0) if user_counts else 0
+        locked_count = int(user_counts[1] or 0) if user_counts else 0
+        disabled_count = int(user_counts[2] or 0) if user_counts else 0
 
-    locked_rows = connection.execute(
-        "SELECT username, locked, enabled FROM users"
-        " WHERE tenant_id=%s AND NOT deleted AND (locked OR NOT enabled)"
-        " ORDER BY locked DESC, username LIMIT 100",
-        (tenant,),
-    ).fetchall()
-    restricted_accounts = [
-        {
-            "username": _safe_text(row[0], 64),
-            "locked": bool(row[1]),
-            "enabled": bool(row[2]),
-            "status": "locked" if row[1] else "disabled",
-        }
-        for row in locked_rows
-    ]
+        locked_rows = connection.execute(
+            "SELECT username, locked, enabled FROM users"
+            " WHERE tenant_id=%s AND NOT deleted AND (locked OR NOT enabled)"
+            " ORDER BY locked DESC, username LIMIT 100",
+            (tenant,),
+        ).fetchall()
+        restricted_accounts = [
+            {
+                "username": _safe_text(row[0], 64),
+                "locked": bool(row[1]),
+                "enabled": bool(row[2]),
+                "status": "locked" if row[1] else "disabled",
+            }
+            for row in locked_rows
+        ]
 
-    # 6. Admin audit changes (unscoped only to preserve device-scope isolation)
+    # 6. Admin audit changes (unscoped + audit-authorized only)
     admin_changes = 0
-    if not scoped:
+    if not scoped and include_admin_audit:
         admin_row = connection.execute(
             "SELECT count(*) FROM audit_events"
             " WHERE tenant_id=%s AND source <> 'tacacs'"
@@ -385,7 +395,15 @@ class ComplianceReportService:
         self.pool = pool
         self.tenant = UUID(tenant)
 
-    def generate(self, actor, window: str = "7d", *, allowed_addresses=None) -> dict:
+    def generate(
+        self,
+        actor,
+        window: str = "7d",
+        *,
+        allowed_addresses=None,
+        include_accounts: bool = True,
+        include_admin_audit: bool = True,
+    ) -> dict:
         if window not in VALID_WINDOWS:
             raise ValueError("invalid compliance report window")
         with self.pool.connection() as connection:
@@ -406,4 +424,6 @@ class ComplianceReportService:
                     self.tenant,
                     window=window,
                     allowed_addresses=allowed_addresses,
+                    include_accounts=include_accounts,
+                    include_admin_audit=include_admin_audit,
                 )

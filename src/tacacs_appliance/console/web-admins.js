@@ -482,24 +482,26 @@
     const [sending, setSending] = useState(false);
     const [error, setError] = useState("");
     const [toast, setToast] = useState(null);
-    async function loadReport(targetWin) {
+    useEffect(() => {
+      let alive = true;
       setLoading(true);
       setError("");
-      try {
-        const res = await fetch(
-          `/api/compliance-report?window=${encodeURIComponent(targetWin)}&format=json`,
-          { credentials: "same-origin", cache: "no-store" }
-        );
+      fetch(
+        `/api/compliance-report?window=${encodeURIComponent(win)}&format=json`,
+        { credentials: "same-origin", cache: "no-store" }
+      ).then((res) => {
         if (!res.ok) throw Error();
-        setReport(await res.json());
-      } catch {
-        setError(t("Unable to load compliance report."));
-      } finally {
-        setLoading(false);
-      }
-    }
-    useEffect(() => {
-      loadReport(win);
+        return res.json();
+      }).then((json) => {
+        if (alive) setReport(json);
+      }).catch(() => {
+        if (alive) setError(t("Unable to load compliance report."));
+      }).finally(() => {
+        if (alive) setLoading(false);
+      });
+      return () => {
+        alive = false;
+      };
     }, [win]);
     useEffect(() => {
       if (!toast) return;
