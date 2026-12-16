@@ -2,6 +2,12 @@
 
 **English** · [Tiếng Việt](CHANGELOG.vi.md)
 
+## v1.6.5 — 2026-12-16
+
+- **Scheduled & On-Demand Compliance Reports (CSV / HTML / Webhook):** Add `compliance_report.py` and `GET /api/compliance-report?window=7d|30d&format=json|csv|html` plus `POST /api/compliance-report/send` to summarize weekly/monthly authentication pass/fail rates, top failed logins, redacted switch configuration-change commands, config backup results (`ok` + `unchanged`), and locked/disabled accounts (strictly isolated by Device Scope and RBAC feature flags), with spreadsheet-safe CSV export, XSS-escaped standalone HTML export, manual Slack/Mattermost Webhook delivery, and optional scheduled weekly/monthly digests (`Alerts & Webhooks`, preserving deduplication state across config revisions).
+- **Level-0 Security & Scope Hardening:** Block cross-scope `access_group_id` mutations on `POST /api/devices`; filter `GET /api/logs?kind=issues` and `/api/reports?kind=issues` to `source='tacacs'` when `logs.audit.view` is absent; enforce `allowed_addresses` filtering on `GET /api/identities/list` without fail-open fallback; cap distinct syslog archive source directories at `MAX_ARCHIVE_SOURCES = 4096`; align `repeat_minutes` validation (`5–1440` min) with backend thresholds.
+- **100% Strict TypeScript Across All Frontend Addons:** Remove all `// @ts-nocheck` directives from `alerts.ts`, `config-backups.ts`, `overview-dashboard.ts`, `web-admins.ts`, and `theme-runtime.ts`, add `compliance-report.ts` with request-cancellation guards and full EN/VI translations, and verify zero `tsc --noEmit` strict errors plus byte-for-byte bundle parity.
+
 ## v1.6.4 — 2026-12-16
 
 - **Web RBAC & Device Scope Hardening:** Enforce `_web_gate("system.manage")` across all policy lifecycle & simulation endpoints (`_get_policy`, `_handle_simulation_reports`, `_handle_policies`) and `/api/identities/console-access`; block scoped operators from adding out-of-scope switch IPs via `/api/device-access-groups` (`add_device`, `remove_device`, `device_addresses`) or modifying global `/api/config-backups/settings`; enforce per-`kind` log stream permissions on `/api/logs` & `/api/reports`; push `allowed_addresses` into SQL `WHERE` on `GET /api/devices` and `GET /api/audit`; gate `/api/inventory`, `POST /api/devices` (`network.manage`), and filter `/api/device-syslog/profiles` by scope.

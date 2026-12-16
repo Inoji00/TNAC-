@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · **Tiếng Việt**
 
+## v1.6.5 — 16/12/2026
+
+- **Báo cáo tuân thủ định kỳ & theo yêu cầu (Compliance Report — CSV / HTML / Webhook):** Bổ sung `compliance_report.py`, API `GET /api/compliance-report?window=7d|30d&format=json|csv|html` và `POST /api/compliance-report/send` tổng hợp theo tuần/tháng tỷ lệ đăng nhập thành công/thất bại, top đăng nhập sai, lệnh thay đổi cấu hình switch (đã che bí mật), thống kê Config Backup (`ok` + `unchanged`) và tài khoản bị khóa/vô hiệu hóa (cách ly chặt theo Device Scope & RBAC); hỗ trợ xuất CSV chống formula injection, xuất HTML độc lập chống XSS, gửi thủ công và đặt lịch gửi tự động hàng tuần/tháng qua Webhook Slack/Mattermost (chống gửi trùng khi lưu lại cấu hình Alerts).
+- **Cứng hóa bảo mật & phạm vi thiết bị (Mức 0):** Chặn gán chéo `access_group_id` ngoài phạm vi trên `POST /api/devices`; lọc riêng `source='tacacs'` cho `kind=issues` trên `/api/logs` & `/api/reports` khi tài khoản không có quyền `logs.audit.view`; lọc `switch_access` theo `allowed_addresses` trên `GET /api/identities/list` (bỏ nhánh fail-open); giới hạn tối đa `4096` thư mục nguồn trong `syslog_archive.py`; đồng bộ validation `repeat_minutes` (`5–1440` phút) khớp backend.
+- **Bật TypeScript Strict 100% cho toàn bộ Frontend Addons:** Gỡ sạch `// @ts-nocheck` khỏi 5 file addon (`alerts.ts`, `config-backups.ts`, `overview-dashboard.ts`, `web-admins.ts`, `theme-runtime.ts`), thêm giao diện song ngữ EN/VI `compliance-report.ts` có chống race condition khi chuyển nhanh `7d`/`30d`, đạt `0` lỗi `tsc --noEmit` và giữ chuẩn khớp byte-for-byte của bundle.
+
 ## v1.6.4 — 16/12/2026
 
 - **Siết chặt Web RBAC & Device Scope:** Bắt buộc quyền `system.manage` trên toàn bộ API chính sách lệnh/mô phỏng (`_get_policy`, `_handle_simulation_reports`, `_handle_policies`) và `/api/identities/console-access`; chặn scoped operator tự thêm IP switch ngoài phạm vi qua `/api/device-access-groups` hoặc sửa cài đặt backup toàn cục `/api/config-backups/settings`; tách rạch ròi quyền xem log theo tham số `kind` (`logs.aaa.view` ↔ `logs.audit.view`); đẩy bộ lọc `allowed_addresses` thẳng xuống SQL `WHERE` trên `GET /api/devices` và `GET /api/audit`; kiểm soát `/api/inventory`, `POST /api/devices` (`network.manage`) và lọc `/api/device-syslog/profiles` theo scope.
