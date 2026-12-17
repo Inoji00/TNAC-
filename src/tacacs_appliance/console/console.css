@@ -1768,7 +1768,7 @@ button:not(.nav-item):not(.secondary):not(.danger):not(.tnac-btn-danger):not(.tn
 
 button.secondary, .secondary, .button-link.secondary,
 button.menu-toggle, button.account-trigger, button.dash-text-button,
-button.dash-chart-view, .info-button, .log-refresh-now, .log-refresh-select,
+button.dash-chart-view, .info-button,
 .network-tabs button, .device-generator button, .quick-actions button,
 .dash-chart-range button, .audit-action-option {
   background: var(--neu-surface) !important;
@@ -5121,5 +5121,18 @@ dialog.connection-guide::backdrop {
 .activity-log-results .log-table tbody tr:has(.log-result.bad){background:var(--neu-danger-bg,#fff1f0)}
 .audit-log-table .audit-log-result{text-align:end;white-space:nowrap}
 .audit-log-table td:first-child,.audit-log-table td:nth-child(3){white-space:nowrap}
+/* Cohesive Neumorphism Split Refresh Control (Light & Dark Mode) */
+.log-refresh-toolbar{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap}
+.log-refresh-updated{color:var(--neu-muted)!important;font-size:12.5px;font-variant-numeric:tabular-nums}
+.log-refresh-control{position:relative;color:var(--neu-ink)}
+.log-refresh-control .log-refresh-split{display:inline-flex;align-items:stretch;height:36px;padding:0;overflow:hidden;background:var(--neu-surface)!important;color:var(--neu-ink)!important;border:1px solid var(--neu-line)!important;border-radius:12px!important;box-shadow:var(--neu-raised-sm)!important;box-sizing:border-box}
+.log-refresh-control[data-enabled=true] .log-refresh-split{border-color:color-mix(in srgb,var(--neu-accent) 32%,var(--neu-line))!important;color:var(--neu-ink)!important}
+.log-refresh-control[data-enabled=true] .log-refresh-now .refresh-icon-refresh{color:var(--neu-accent)}
+.log-refresh-control .log-refresh-now,.log-refresh-control .log-refresh-select{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:100%;margin:0!important;padding:0 12px!important;background:transparent!important;color:inherit!important;border:0!important;border-radius:0!important;box-shadow:none!important;font-size:13px;font-weight:600!important;white-space:nowrap;transition:background .15s ease,color .15s ease}
+.log-refresh-control .log-refresh-select{padding:0 10px!important;border-left:1px solid var(--neu-line)!important}
+.log-refresh-control .log-refresh-now:hover,.log-refresh-control .log-refresh-select:hover{background:var(--neu-surface-alt)!important;color:var(--neu-accent)!important}
+.log-refresh-control .log-refresh-now:focus-visible,.log-refresh-control .log-refresh-select:focus-visible{outline:2px solid var(--neu-accent);outline-offset:-2px;z-index:1}
+.log-refresh-control [role=menuitemradio]{color:var(--neu-ink)}
+.log-refresh-control [role=menuitemradio]:hover{background:var(--neu-surface-alt)}
 @media(max-width:1020px){.activity-log-layout.has-config{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:780px){.workspace .profile-grid{grid-template-columns:minmax(0,1fr)}}
