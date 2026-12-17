@@ -1296,7 +1296,7 @@
     function scopeBadge(member) {
       const acc = member.access || { scope_mode: "all" };
       if (acc.scope_mode !== "scoped") {
-        return jsx("span", { style: { fontSize: "12px", color: "#475569" }, children: t("All devices", "T\u1EA5t c\u1EA3 thi\u1EBFt b\u1ECB") });
+        return jsx("span", { style: { fontSize: "12px", color: "var(--neu-muted)" }, children: t("All devices", "T\u1EA5t c\u1EA3 thi\u1EBFt b\u1ECB") });
       }
       const gc = (acc.device_group_ids || []).length;
       const dc = (acc.device_addresses || []).length;
@@ -1400,7 +1400,7 @@
                     jsxs("label", {
                       style: { margin: 0 },
                       children: [
-                        jsx("span", { style: { display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "#334155" }, children: t("Username", "T\xEAn t\xE0i kho\u1EA3n") }),
+                        jsx("span", { style: { display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "var(--neu-ink)" }, children: t("Username", "T\xEAn t\xE0i kho\u1EA3n") }),
                         jsx("input", {
                           value: username,
                           onChange: (e) => setUsername(e.target.value),
@@ -1414,7 +1414,7 @@
                     jsxs("label", {
                       style: { margin: 0 },
                       children: [
-                        jsx("span", { style: { display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "#334155" }, children: t("Password (12+ chars, A-z, 0-9, symbol)", "M\u1EADt kh\u1EA9u (\u2265 12 k\xFD t\u1EF1, hoa/th\u01B0\u1EDDng/s\u1ED1/k\xFD t\u1EF1 \u0111\u1EB7c bi\u1EC7t)") }),
+                        jsx("span", { style: { display: "block", fontSize: "12px", fontWeight: 600, marginBottom: "4px", color: "var(--neu-ink)" }, children: t("Password (12+ chars, A-z, 0-9, symbol)", "M\u1EADt kh\u1EA9u (\u2265 12 k\xFD t\u1EF1, hoa/th\u01B0\u1EDDng/s\u1ED1/k\xFD t\u1EF1 \u0111\u1EB7c bi\u1EC7t)") }),
                         jsxs("div", {
                           style: { display: "flex", gap: "6px" },
                           children: [
@@ -1444,7 +1444,7 @@
                   className: "tnac-rbac-presets",
                   children: [
                     jsxs("span", {
-                      style: { display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: 700, color: "#475569", marginRight: "4px" },
+                      style: { display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: 700, color: "var(--neu-muted)", marginRight: "4px" },
                       children: [
                         t("Role:", "Vai tr\xF2:"),
                         jsx(globalThis.TnacInfoTip, {
@@ -1464,7 +1464,7 @@
                         children: meta.label
                       }, key);
                     }),
-                    jsx("span", { style: { fontSize: "12px", color: "#64748b", marginLeft: "auto" }, children: activePreset.desc })
+                    jsx("span", { style: { fontSize: "12px", color: "var(--neu-muted)", marginLeft: "auto" }, children: activePreset.desc })
                   ]
                 }),
                 // Main 2-column grid (or compact Super Admin notice)
@@ -1772,8 +1772,7 @@
                         }),
                         member.device_user && !member.installation && member.id !== data.actor && jsx("button", {
                           type: "button",
-                          className: "secondary",
-                          style: { color: "#fecdd3", borderColor: "rgba(251, 113, 133, 0.40)", background: "rgba(244, 63, 94, 0.22)" },
+                          className: "danger",
                           disabled: busy,
                           onClick: () => save(
                             { subject: member.id, enabled: false },
@@ -2086,7 +2085,7 @@
                   }),
                   !enabled ? jsx("div", {
                     className: "tnac-rbac-panel",
-                    style: { fontSize: "13px", color: "#475569" },
+                    style: { fontSize: "13px", color: "var(--neu-muted)" },
                     children: t(
                       "Web Console access is disabled. This account can only sign in to network devices via TACACS+.",
                       "Quy\u1EC1n Web Console \u0111ang t\u1EAFt. T\xE0i kho\u1EA3n n\xE0y ch\u1EC9 d\xF9ng \u0111\u1EC3 SSH v\xE0o thi\u1EBFt b\u1ECB m\u1EA1ng qua TACACS+."
@@ -2234,7 +2233,7 @@
                       })
                     ]
                   }),
-                  err && jsx("p", { style: { color: "#b91c1c", margin: 0, fontSize: "12.5px" }, children: err })
+                  err && jsx("p", { style: { color: "var(--neu-danger)", margin: 0, fontSize: "12.5px" }, children: err })
                 ]
               }),
               jsxs("div", {
@@ -4608,8 +4607,8 @@
                                 }),
                                 canManage && (d.error_summary || "").includes("HostKeyMismatchError") && jsx("button", {
                                   type: "button",
-                                  className: "secondary",
-                                  style: { padding: "4px 10px", minHeight: "28px", fontSize: "12px", color: "var(--tnac-danger, #dc2626)" },
+                                  className: "danger",
+                                  style: { padding: "4px 10px", minHeight: "28px", fontSize: "12px" },
                                   onClick: () => resetHostKey(d.address),
                                   children: t("Trust new key")
                                 }),

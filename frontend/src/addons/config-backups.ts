@@ -407,8 +407,8 @@ window.TnacConfigBackupsPanel = function TnacConfigBackupsPanel({
                                     }),
                                     canManage && (d.error_summary || '').includes('HostKeyMismatchError') && jsx('button', {
                                       type: 'button',
-                                      className: 'secondary',
-                                      style: {padding: '4px 10px', minHeight: '28px', fontSize: '12px', color: 'var(--tnac-danger, #dc2626)'},
+                                      className: 'danger',
+                                      style: {padding: '4px 10px', minHeight: '28px', fontSize: '12px'},
                                       onClick: () => resetHostKey(d.address),
                                       children: t('Trust new key'),
                                     }),
