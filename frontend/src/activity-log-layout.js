@@ -49,7 +49,8 @@ export function activityLogLayout({jsx, jsxs, hooks, t, address, formatTime, chi
       jsx('dd',{children:value},label+'-value'),
     ]);
   }
-  return jsxs('div',{className:'activity-log-layout',children:[
+  const showConfig = Boolean(address);
+  return jsxs('div',{className:'activity-log-layout' + (showConfig ? ' has-config' : ''),children:[
     jsxs('section',{className:'activity-log-results','aria-label':t('Activity'),children:[
       jsx('h3',{children:t('Activity')}),
       device && jsx('dl',{className:'activity-log-meta',children:rows([
@@ -57,14 +58,13 @@ export function activityLogLayout({jsx, jsxs, hooks, t, address, formatTime, chi
       ])}),
       children,
     ]}),
-    jsxs('aside',{className:'activity-log-configuration','aria-label':t('Saved configuration'),children:[
+    showConfig && jsxs('aside',{className:'activity-log-configuration','aria-label':t('Saved configuration'),children:[
       jsx('h3',{children:t('Saved configuration')}),
       device ? jsx('dl',{children:rows([
         ['Source IPv4',jsx('code',{children:device.address})],
         ['Location',groupName(device.location_id)],['Device Type',groupName(device.device_type_id)],
         ['Status',t(device.enabled?'Enabled':'Disabled')],['Saved at',date(device.saved_at)],
-      ])}) : jsx('p',{className:'hint',children:t(!address?'Apply a Source IPv4 filter to view saved configuration.':
-        current?'Saved configuration is unavailable for this address.':'Loading…')}),
+      ])}) : jsx('p',{className:'hint',children:t(current?'Saved configuration is unavailable for this address.':'Loading…')}),
     ]}),
   ]});
 }

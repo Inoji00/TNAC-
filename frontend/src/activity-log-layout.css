@@ -1,8 +1,11 @@
 .activity-log-layout {
   display: grid;
-  grid-template-columns: minmax(0, 2.5fr) minmax(215px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-items: start;
+}
+.activity-log-layout.has-config {
+  grid-template-columns: minmax(0, 2.5fr) minmax(215px, 1fr);
 }
 .activity-log-results { min-width: 0; }
 .activity-log-layout h3 { margin: 0 0 12px; font-size: 16px; }
@@ -18,7 +21,7 @@
   border-radius: 10px;
   background: var(--panel, #fff);
 }
-.activity-log-results .log-table tbody tr:has(.log-result.bad) { background: #fff1f0; }
+.activity-log-results .log-table tbody tr:has(.log-result.bad) { background: var(--neu-danger-bg, #fff1f0); }
 @media (max-width: 1020px) {
-  .activity-log-layout { grid-template-columns: minmax(0, 1fr); }
+  .activity-log-layout.has-config { grid-template-columns: minmax(0, 1fr); }
 }

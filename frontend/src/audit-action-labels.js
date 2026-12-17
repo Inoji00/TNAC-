@@ -17,7 +17,27 @@ const auditActions = new Map([
   ['identity.console.revoke', 'Revoked Web access'],
   ['web.login', 'Web sign-in'],
   ['web.logout', 'Web sign-out'],
+  ['web.compliance_report.send', 'Sent compliance report'],
+  ['web.admin.create', 'Added web administrator'],
+  ['web.admin.enable', 'Enabled web administrator'],
+  ['web.admin.disable', 'Disabled web administrator'],
+  ['web.admin.unlock', 'Unlocked web administrator'],
+  ['web.admin.access_update', 'Updated web access permissions'],
+  ['user.web_access.grant', 'Granted Web console access'],
+  ['user.web_access.revoke', 'Revoked Web console access'],
   ['admin.password.change', 'Changed Web password'],
+  ['admin.password.reset', 'Reset Web password'],
+  ['config-backup.settings.update', 'Updated config backup settings'],
+  ['config-backup.capture', 'Captured switch config backup'],
+  ['config-backup.hostkey.reset', 'Reset switch SSH host key'],
+  ['slack.alerts.configure', 'Updated webhook alert settings'],
+  ['slack.alerts.test', 'Sent test webhook alert'],
+  ['device.access_group.create', 'Created device access group'],
+  ['device.access_group.update', 'Updated device access group'],
+  ['device.access_group.delete', 'Removed device access group'],
+  ['device.access_group.assign', 'Assigned device to access group'],
+  ['device.access_group.unassign', 'Unassigned device from access group'],
+  ['device.access_group.secret.reveal', 'Viewed device access group key'],
   ['identity-group.create', 'Created identity group'],
   ['identity-group.rename', 'Renamed identity group'],
   ['identity-group.delete', 'Removed identity group'],
@@ -29,8 +49,9 @@ export function auditActionLabel(action, translate) {
 }
 
 const targetLabels = new Map([
-    ['device', 'Audit device'], ['aaa', 'Audit device'],
+    ['device', 'Audit device'], ['aaa', 'Audit device'], ['config-backup', 'Audit device'],
     ['device-group', 'Audit device group'], ['identity', 'Audit user account'],
+    ['user', 'Audit user account'],
     ['identity-group', 'Audit identity group'], ['policy', 'Audit policy version'],
 ]);
 
@@ -42,6 +63,9 @@ export function auditActor(event) {
 
 export function auditTarget(action, target, translate, name) {
   if (!target || target === 'web-ui') return {label: '', reference: '—'};
+  if (target === 'device_backup_configs') {
+    return {label: '', reference: translate('Backup settings')};
+  }
   const kind = targetLabels.get(action.split('.', 1)[0]);
   return {
     label: kind ? translate(kind).replace(/^Audit /, '') : '',
@@ -63,6 +87,7 @@ const identityLabels = new Map([
 const fieldLabels = new Map([
   ['name', 'Name'], ['description', 'Description'], ['enabled', 'Status'],
   ['location', 'Location'], ['device_type', 'Device Type'], ['access_mappings', 'Device access mappings'],
+  ['access_group', 'Device access group'],
   ['shared_secret', 'Shared secret'], ['parent', 'Parent group'],
 ]);
 const deviceActions = new Map([

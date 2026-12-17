@@ -1,6 +1,8 @@
 const actionGroups = [
   ['AAA', 'aaa', ['authentication', 'authorization', 'accounting']],
-  ['Web access', 'web', ['login', 'logout']],
+  ['Web access', 'web', ['login', 'logout', 'compliance_report.send']],
+  ['Config backup', 'config-backup', ['capture', 'settings.update', 'hostkey.reset']],
+  ['Alerts', 'slack.alerts', ['configure', 'test']],
   ['Identity', 'identity', ['create', 'update', 'delete', 'enable', 'disable']],
   ['Identity group', 'identity-group', ['create', 'rename', 'delete']],
   ['Device', 'device', ['create', 'update', 'delete']],

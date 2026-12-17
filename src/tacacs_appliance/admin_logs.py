@@ -13,16 +13,17 @@ KINDS = ("all", "aaa", "activity", "issues")
 ACTOR_NAME_SQL = "(SELECT left(u.username,253) FROM users u WHERE u.tenant_id=a.tenant_id AND u.id::text=a.actor)"
 WEB_ACCESS_SQL = "a.source='admin-web' AND a.action IN ('web.login','web.logout')"
 WEB_SOURCE_IP_SQL = (
-    f"CASE WHEN ({WEB_ACCESS_SQL}) THEN left(a.security_context->>'source_ip',46) END"
+    "CASE WHEN a.source='admin-web' THEN left(a.security_context->>'source_ip',46) END"
 )
-WEB_DESTINATION_IP_SQL = f"CASE WHEN ({WEB_ACCESS_SQL}) THEN left(a.security_context->>'destination_ip',46) END"
+WEB_DESTINATION_IP_SQL = "CASE WHEN a.source='admin-web' THEN left(a.security_context->>'destination_ip',46) END"
 AAA_ACCESS_SQL = (
     "a.source='tacacs' AND a.action IN ('aaa.authentication','aaa.authorization')"
 )
 AAA_REMOTE_IP_SQL = f"CASE WHEN ({AAA_ACCESS_SQL}) THEN left(a.security_context->>'remote_address',46) END"
 ATTEMPTED_USERNAME_SQL = f"CASE WHEN (({WEB_ACCESS_SQL}) OR ({AAA_ACCESS_SQL})) AND jsonb_typeof(a.security_context->'attempted_username')='string' THEN left(a.security_context->>'attempted_username',253) END"
 WEB_ADMIN_TARGET = """a.source='admin-web' AND a.action IN
-    ('web.admin.create','web.admin.enable','web.admin.disable','web.admin.unlock')"""
+    ('web.admin.create','web.admin.enable','web.admin.disable','web.admin.unlock',
+     'web.admin.access_update','user.web_access.grant','user.web_access.revoke')"""
 IDENTITY_TARGET = f"""((a.source='admin-identities' AND a.action IN
     ('identity.create','identity.update','identity.enable','identity.disable','identity.delete','identity.unlock',
      'identity.console.scope','identity.console.grant','identity.console.revoke'))
@@ -94,6 +95,7 @@ def identity_details(value):
             "location",
             "device_type",
             "access_mappings",
+            "access_group",
             "shared_secret",
             "parent",
         )
@@ -240,7 +242,12 @@ class AdminLogs:
                 elif allowed_addresses is not None:
                     addr_list = sorted(allowed_addresses)
                     if addr_list:
-                        where += " AND a.source='tacacs' AND a.target = ANY(%s::text[])"
+                        if filters.get("kind") == "activity":
+                            where += " AND a.target = ANY(%s::text[])"
+                        else:
+                            where += (
+                                " AND a.source='tacacs' AND a.target = ANY(%s::text[])"
+                            )
                         values.append(addr_list)
                     else:
                         where += " AND FALSE"
@@ -355,7 +362,7 @@ class AdminLogs:
             )
             if len(r) > 14 and (authorization := safe_authorization_details(r[14])):
                 item["authorization_details"] = authorization
-            if r[4] == "admin-web" and r[5] in ("web.login", "web.logout"):
+            if r[4] == "admin-web":
                 for key, value in zip(("source_ip", "destination_ip"), r[15:17]):
                     if address := audit_ip(value):
                         item[key] = address

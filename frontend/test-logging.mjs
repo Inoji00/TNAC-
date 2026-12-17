@@ -13,7 +13,7 @@ for(const language of ['en','vi']){
   assert.equal((html.match(/<th\b/g)||[]).length,7);
   assert.equal((html.match(/<td\b/g)||[]).length,7);
   assert.doesNotMatch(html,/<(?:details|dialog|button)\b/);
-  const form=render(Logging,{kind:'aaa',load:async()=>({items:[]}),report:false},language);assert.equal((form.match(/type="date"/g)||[]).length,2);assert.match(form,/HH:mm/);assert.match(form,/role="combobox"/);assert.equal((form.match(/role="option"/g)||[]).length,21);assert.match(form,/maxLength="256"/i);assert.ok(!form.includes('Delete'));assert.doesNotMatch(form,/More filters|Actor ID/);
+  const form=render(Logging,{kind:'aaa',load:async()=>({items:[]}),report:false},language);assert.equal((form.match(/type="date"/g)||[]).length,2);assert.match(form,/HH:mm/);assert.match(form,/role="combobox"/);assert.equal((form.match(/role="option"/g)||[]).length,27);assert.match(form,/maxLength="256"/i);assert.ok(!form.includes('Delete'));assert.doesNotMatch(form,/More filters|Actor ID/);
 }
 const overPage = render(LogTable,{items:Array.from({length:101},(_,index)=>({...event,event_id:String(index)}))},'en');
 assert.equal((overPage.match(/<tr/g)||[]).length,101);

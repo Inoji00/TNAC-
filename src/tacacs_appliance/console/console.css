@@ -5108,7 +5108,8 @@ dialog.connection-guide::backdrop {
 .account-label{min-width:0;text-align:start}
 .account-label :is(.account-name,small),.profile-identity small{display:block}
 .account-label small,.profile-identity small{color:var(--muted,#52677c);font-size:11px}
-.activity-log-layout{display:grid;grid-template-columns:minmax(0,2.5fr) minmax(215px,1fr);gap:18px;align-items:start}
+.activity-log-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+.activity-log-layout.has-config{grid-template-columns:minmax(0,2.5fr) minmax(215px,1fr)}
 .activity-log-results{min-width:0}
 .activity-log-layout h3{margin:0 0 12px;font-size:16px}
 .activity-log-layout dl{margin:0}
@@ -5117,6 +5118,8 @@ dialog.connection-guide::backdrop {
 .activity-log-layout dd:last-child{margin-bottom:0}
 .activity-log-results .activity-log-meta{margin-bottom:14px}
 .activity-log-configuration{min-width:0;padding:20px;border:1px solid var(--line);border-radius:10px;background:var(--panel,#fff)}
-.audit-log-table .audit-log-result{text-align:end}
-@media(max-width:1020px){.activity-log-layout{grid-template-columns:minmax(0,1fr)}}
+.activity-log-results .log-table tbody tr:has(.log-result.bad){background:var(--neu-danger-bg,#fff1f0)}
+.audit-log-table .audit-log-result{text-align:end;white-space:nowrap}
+.audit-log-table td:first-child,.audit-log-table td:nth-child(3){white-space:nowrap}
+@media(max-width:1020px){.activity-log-layout.has-config{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:780px){.workspace .profile-grid{grid-template-columns:minmax(0,1fr)}}
