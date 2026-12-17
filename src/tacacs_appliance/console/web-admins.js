@@ -480,6 +480,7 @@
     const [report, setReport] = useState(null);
     const [loading, setLoading] = useState(false);
     const [sending, setSending] = useState(false);
+    const [exporting, setExporting] = useState("");
     const [error, setError] = useState("");
     const [toast, setToast] = useState(null);
     useEffect(() => {
@@ -534,10 +535,33 @@
         setSending(false);
       }
     }
+    async function downloadExport(fmt) {
+      setExporting(fmt);
+      try {
+        const res = await fetch(
+          `/api/compliance-report?window=${encodeURIComponent(win)}&format=${fmt}`,
+          { credentials: "same-origin", cache: "no-store" }
+        );
+        if (!res.ok) throw Error();
+        const text = await res.text();
+        const mime = fmt === "csv" ? "text/csv;charset=utf-8" : "text/html;charset=utf-8";
+        const payload = fmt === "csv" ? `\uFEFF${text}` : text;
+        const url = URL.createObjectURL(new Blob([payload], { type: mime }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `tnac-compliance-${win}.${fmt}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1e3);
+      } catch {
+        setToast({ text: t("Unable to load compliance report."), error: true });
+      } finally {
+        setExporting("");
+      }
+    }
     const fmtTime = (iso) => formatTime ? formatTime(iso) : iso;
     const summary = report?.summary;
-    const csvHref = `/api/compliance-report?window=${encodeURIComponent(win)}&format=csv`;
-    const htmlHref = `/api/compliance-report?window=${encodeURIComponent(win)}&format=html`;
     return jsxs("section", {
       className: "card",
       style: { marginBottom: "18px" },
@@ -590,17 +614,19 @@
                     })
                   ]
                 }),
-                jsx("a", {
-                  className: "button-link secondary",
-                  href: csvHref,
-                  download: `tnac-compliance-${win}.csv`,
-                  children: t("Export CSV")
+                jsx("button", {
+                  type: "button",
+                  className: "secondary",
+                  disabled: loading || exporting !== "",
+                  onClick: () => downloadExport("csv"),
+                  children: exporting === "csv" ? t("Loading\u2026") : t("Export CSV")
                 }),
-                jsx("a", {
-                  className: "button-link secondary",
-                  href: htmlHref,
-                  download: `tnac-compliance-${win}.html`,
-                  children: t("Export HTML")
+                jsx("button", {
+                  type: "button",
+                  className: "secondary",
+                  disabled: loading || exporting !== "",
+                  onClick: () => downloadExport("html"),
+                  children: exporting === "html" ? t("Loading\u2026") : t("Export HTML")
                 }),
                 canSend && jsx("button", {
                   type: "button",
